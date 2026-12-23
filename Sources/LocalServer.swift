@@ -17,57 +17,60 @@ final class LocalServer {
         stopped = false
         lastError = ""
 
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        if fd < 0 {
-            lastError = "socket 失败 \(errno)"
-            return 0
-        }
+        /* 优先固定端口：WKWebView 的 localStorage 按“协议+主机+端口”隔离，
+           端口每次启动都变会导致设置、边框、店铺档案全部丢失；固定端口才能跨启动保存。 */
+        let wantPorts: [UInt16] = [39765, 0]
+        for want in wantPorts {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            if fd < 0 { lastError = "socket 失败 \(errno)"; continue }
 
-        var one: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+            var one: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
 
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = 0
-        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = want.bigEndian
+            addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
 
-        let bindRes = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            let bindRes = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
             }
-        }
-        if bindRes != 0 {
-            lastError = "bind 失败 \(errno)"
-            close(fd)
-            return 0
-        }
-
-        if listen(fd, 32) != 0 {
-            lastError = "listen 失败 \(errno)"
-            close(fd)
-            return 0
-        }
-
-        var actual = sockaddr_in()
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let nameRes = withUnsafeMutablePointer(to: &actual) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                getsockname(fd, $0, &len)
+            if bindRes != 0 {
+                lastError = "bind 失败 \(errno)"
+                close(fd)
+                continue
             }
-        }
-        if nameRes != 0 || actual.sin_port == 0 {
-            lastError = "getsockname 失败 \(errno)"
-            close(fd)
-            return 0
-        }
 
-        listenFD = fd
-        port = UInt16(bigEndian: actual.sin_port)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.acceptLoop(fd)
+            if listen(fd, 32) != 0 {
+                lastError = "listen 失败 \(errno)"
+                close(fd)
+                continue
+            }
+
+            var actual = sockaddr_in()
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let nameRes = withUnsafeMutablePointer(to: &actual) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    getsockname(fd, $0, &len)
+                }
+            }
+            if nameRes != 0 || actual.sin_port == 0 {
+                lastError = "getsockname 失败 \(errno)"
+                close(fd)
+                continue
+            }
+
+            listenFD = fd
+            port = UInt16(bigEndian: actual.sin_port)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.acceptLoop(fd)
+            }
+            return port
         }
-        return port
+        return 0
     }
 
     private func acceptLoop(_ fd: Int32) {

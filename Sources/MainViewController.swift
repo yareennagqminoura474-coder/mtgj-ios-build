@@ -2,10 +2,11 @@ import UIKit
 import WebKit
 import Security
 import CryptoKit
+import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0 · 与安卓 5.76 功能对齐（iPad UA）"
+    static let VER = "iOS 2.0.1 · 与安卓 5.77 功能对齐（iPad UA）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -426,7 +427,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         case "pddImg":
             shareImageURL(a)
         case "pddFile":
-            sharePath(a)
+            identifyFile(a)
         case "api":
             guard accValidNow() else {
                 let m = accLockMessage()
@@ -1025,11 +1026,6 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             let phone = strVal(p["phone"]).trimmingCharacters(in: .whitespacesAndNewlines)
             if act == "login" {
                 path = "/api/auth/login"; body["phone"] = phone; body["password"] = strVal(p["password"])
-            } else if act == "smsSend" {
-                path = "/api/auth/sms/send"; body["phone"] = phone
-            } else if act == "smsLogin" {
-                path = "/api/auth/sms/login"; body["phone"] = phone
-                body["code"] = strVal(p["code"]).trimmingCharacters(in: .whitespacesAndNewlines)
             } else if act == "register" {
                 path = "/api/auth/register"; body["phone"] = phone; body["password"] = strVal(p["password"])
                 body["invite"] = strVal(p["invite"]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -1052,9 +1048,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             }
             body["deviceId"] = accDeviceId()
             body["deviceName"] = accDeviceName()
-            body["appVersion"] = "5.76"
+            body["appVersion"] = "5.77"
             let r = try accHttpJSON(method: "POST", path: path, body: body)
-            if act == "smsSend" { return r }
             if boolVal(r["ok"]) {
                 if let tok = r["token"] as? String, !tok.isEmpty {
                     ud.set(tok, forKey: "acc_token")
@@ -1176,20 +1171,65 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         toast("取不到这张原图")
     }
 
+    func saveImageToAlbumAndOpenPdd(_ d: Data) {
+        guard let img = UIImage(data: d) else { toast("图片解析失败"); return }
+        let done: (Bool) -> Void = { [weak self] ok in
+            DispatchQueue.main.async {
+                if ok {
+                    self?.toast("主图已存相册，正在打开拼多多…")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self?.openPddApp() }
+                } else {
+                    self?.toast("存相册失败：请到 设置 → 隐私与安全性 → 照片 里允许添加照片")
+                }
+            }
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { st in
+            guard st == .authorized || st == .limited else { done(false); return }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAsset(from: img)
+            }) { ok, _ in done(ok) }
+        }
+    }
+
+    func openPddApp() {
+        for s in ["pinduoduo://com.xunmeng.pinduoduo/", "pinduoduo://"] {
+            if let u = URL(string: s), UIApplication.shared.canOpenURL(u) {
+                UIApplication.shared.open(u, options: [:], completionHandler: nil)
+                return
+            }
+        }
+        toast("没检测到拼多多 App，图片已保存在相册")
+    }
+
+    func identifyFile(_ p: String) {
+        var path = p
+        if path.hasPrefix("file://"), let u = URL(string: p) { path = u.path }
+        if path.hasPrefix("data:"), let comma = path.firstIndex(of: ",") {
+            let b64 = String(path[path.index(after: comma)...])
+            if let d = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) {
+                saveImageToAlbumAndOpenPdd(d)
+                return
+            }
+        }
+        if let d = try? Data(contentsOf: URL(fileURLWithPath: path)), !d.isEmpty {
+            saveImageToAlbumAndOpenPdd(d)
+            return
+        }
+        toast("取不到这张原图")
+    }
+
     func shareImageURL(_ s: String) {
         var uu = s
         if uu.hasPrefix("http://") { uu = "https://" + uu.dropFirst(7) }
         guard let u = URL(string: uu) else { toast("图片地址不对"); return }
-        toast("正在下载图片…")
+        toast("正在取主图…")
         URLSession.shared.dataTask(with: u) { [weak self] data, _, _ in
             guard let s2 = self else { return }
             guard let d = data, !d.isEmpty else {
                 DispatchQueue.main.async { s2.toast("图片下载失败") }
                 return
             }
-            let f = FileManager.default.temporaryDirectory.appendingPathComponent("pdd_\(Int(Date().timeIntervalSince1970)).jpg")
-            try? d.write(to: f)
-            DispatchQueue.main.async { s2.share(f) }
+            DispatchQueue.main.async { s2.saveImageToAlbumAndOpenPdd(d) }
         }.resume()
     }
 

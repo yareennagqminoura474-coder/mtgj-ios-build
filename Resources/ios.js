@@ -115,7 +115,7 @@
   }
   function pickZipJS(tok) {
     var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = '.zip,application/zip'; inp.multiple = true;
+    inp.type = 'file'; inp.accept = '.zip,application/zip,application/x-zip-compressed'; inp.multiple = true;
     inp.style.display = 'none';
     document.body.appendChild(inp);
     var done = false;
@@ -197,6 +197,42 @@
   }
   if (document.readyState !== 'loading') setTimeout(patchOpenPh, 0);
   else document.addEventListener('DOMContentLoaded', function () { setTimeout(patchOpenPh, 0); });
+  /* iOS 没有安卓那种“把主图直接扔给拼多多识图”的系统通道；装包/配图入口里
+     自动 pipeJump 会在系统选图器刚弹出时又去下载图片并弹分享面板，导致配图界面被顶掉。
+     iOS 端改为只开系统选图器，用户先在拼多多存好图再回来选。 */
+  /* 安卓专属能力在 iOS 上直接不展示/明确提示，避免点了没反应或误报 */
+  function iosHideAndroidOnly() {
+    try {
+      var cards = document.querySelectorAll('#p4 .card');
+      for (var i = 0; i < cards.length; i++) {
+        var hs = cards[i].querySelectorAll('h3');
+        for (var j = 0; j < hs.length; j++) {
+          if ((hs[j].textContent || '').indexOf('上传后删相册原图') >= 0) cards[i].style.display = 'none';
+        }
+      }
+      var btns = document.querySelectorAll('button[onclick="repairScan()"]');
+      for (var k = 0; k < btns.length; k++) btns[k].style.display = 'none';
+    } catch (e) { }
+    if (!window.__IOS_NO_AUTODEL) {
+      window.__IOS_NO_AUTODEL = 1;
+      window.autoDelOn = function () { return false; };
+      window.bulkMaybeDelete = function () { };
+      window.repairScan = function () {
+        if (typeof toast === 'function') toast('iOS 用系统相册选择器，不支持扫描补缺；请直接重选这一组图');
+      };
+    }
+  }
+  function patchPipeJump() {
+    if (typeof window.pipeJump === 'function' && !window.__IOS_PIPEJUMP) {
+      window.__IOS_PIPEJUMP = 1;
+      window.pipeJump = function () { };
+    }
+    if (!window.__IOS_PIPEJUMP) setTimeout(patchPipeJump, 250);
+  }
+  if (document.readyState !== 'loading') setTimeout(patchPipeJump, 0);
+  else document.addEventListener('DOMContentLoaded', function () { setTimeout(patchPipeJump, 0); });
+  if (document.readyState !== 'loading') setTimeout(iosHideAndroidOnly, 0);
+  else document.addEventListener('DOMContentLoaded', function () { setTimeout(iosHideAndroidOnly, 0); });
 
   window.MTGJ = {
     platform: 'ios',
@@ -256,6 +292,7 @@
       if (isDet) {
         var dset = DETFILES[code] || (DETFILES[code] = {});
         if (!dset[fn]) { dset[fn] = 1; if (!BKD[code]) BKD[code] = 0; BKD[code]++; }
+        else if (!BKD[code]) { BKD[code] = Object.keys(dset).length; }
       } else {
         var arr = LIB[code] || (LIB[code] = []);
         var pos = posOf(name, 'ZS');
@@ -288,7 +325,7 @@
       var m = isDet ? BKD : BKM;
       var n = m[code] || 0;
       if (m[code]) { delete m[code]; }
-      if (!isDet) { delete LIB[code]; }
+      if (!isDet) { delete LIB[code]; } else { delete DETFILES[code]; }
       post('backupDel', code, isDet ? 'detail' : 'main');
       return String(n);
     },

@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.0</string>
+	<string>2.0.1</string>
 	<key>CFBundleVersion</key>
-	<string>10</string>
+	<string>11</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchScreen</key>
@@ -29,6 +29,10 @@
 	</dict>
 	<key>UIRequiresFullScreen</key>
 	<false/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -54,7 +58,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选商品图片用来套框上传到美团后台</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>保存导出的图片</string>
+	<string>保存商品主图到相册，用于拼多多识图</string>
 	<key>NSCameraUsageDescription</key>
 	<string>拍商品图片套框上传</string>
 	<key>NSLocalNetworkUsageDescription</key>
