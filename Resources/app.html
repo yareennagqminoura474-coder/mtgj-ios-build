@@ -251,6 +251,12 @@ body.split #phBulkT{font-size:14px}
         <button class="mini" onclick="openBulkEdit()">改价/库存/上下架</button>
       </div>
       <div class="row" style="margin:6px 0 0">
+        <button class="mini" style="color:#7a3ea8;font-weight:700" onclick="idqAddSelected()">勾选的加入识图队列</button>
+        <button class="mini" id="idqGoBtn" style="color:#0e8a4f;font-weight:700" onclick="idqJump()">打开拼多多识图（队列 0）</button>
+        <button class="mini" onclick="idqClear()">清空队列</button>
+      </div>
+      <div class="mt" id="idqHint" style="display:none;margin:2px 0 0;font-size:11px"></div>
+      <div class="row" style="margin:6px 0 0">
         <button class="big" style="margin:0;background:#a3193c;color:#fff;font-weight:700" onclick="startSingle()">批量配图 / 上传（主图 + 详情图）</button>
       </div>
     </div>
@@ -6547,6 +6553,91 @@ function bootAfterAuth() {
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { accBoot(); });
 else accBoot();
+
+/* ================= 识图队列：批量存相册 → 只跳一次拼多多（防封号） ================= */
+var IDQ = [];
+var IDQ_MAX_DAY = 20, IDQ_MAX_HOUR = 5, IDQ_MIN_GAP = 30;   /* 每天 / 每小时跳转上限，两次跳转最小间隔（秒） */
+function idqLoad(){ try { IDQ = JSON.parse(localStorage.getItem("mtgj_idq") || "[]") || []; } catch(e){ IDQ = []; } if (!IDQ) IDQ = []; }
+function idqSave(){ try { localStorage.setItem("mtgj_idq", JSON.stringify(IDQ)); } catch(e){} idqRender(); }
+function idqPic(id){
+  var p = prodById(id), pic = "";
+  try { pic = headPicOf(id) || ""; } catch(e){ }
+  if (!pic && CUR && String(CUR.id) === String(id) && PICS.mains.length) pic = PICS.mains[0];
+  if (!pic && p) pic = String(p.picture || "").split(",")[0] || "";
+  if (pic) pic = pic.replace(/@[^@\/]*$/, "");
+  return {pic: pic, name: (p && p.name) || ""};
+}
+function idqAddIds(ids){
+  var added = 0, noimg = 0;
+  for (var i = 0; i < ids.length; i++){
+    var id = String(ids[i]);
+    if (IDQ.some(function(x){ return String(x.spu) === id; })) continue;
+    var c = idqPic(id);
+    if (!c.pic){ noimg++; continue; }
+    IDQ.push({spu: id, name: String(c.name || "").slice(0, 30), u: c.pic});
+    added++;
+  }
+  idqSave();
+  return {added: added, noimg: noimg};
+}
+function idqAddSelected(){
+  var ids = [];
+  try { ids = selectedIds() || []; } catch(e){ }
+  if (!ids.length) return toast("先在批量模式里勾选商品");
+  var r = idqAddIds(ids);
+  toast("识图队列 +" + r.added + " 个" + (r.noimg ? ("（" + r.noimg + " 个没主图跳过）") : "") + "，共 " + IDQ.length + " 个");
+}
+function idqClear(){ IDQ = []; idqSave(); toast("识图队列已清空"); }
+function idqQuota(){
+  var q = null;
+  try { q = JSON.parse(localStorage.getItem("mtgj_pddq") || "null"); } catch(e){ }
+  if (!q || typeof q !== "object") q = {};
+  var d = new Date(), today = d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(), now = Date.now();
+  if (q.day !== today){ q.day = today; q.n = 0; q.ts = []; }
+  q.n = q.n || 0;
+  q.ts = (q.ts || []).filter(function(t){ return now - t < 3600000; });
+  return q;
+}
+function idqQuotaSave(q){ try { localStorage.setItem("mtgj_pddq", JSON.stringify(q)); } catch(e){} }
+function idqRender(){
+  try {
+    var n = IDQ.length, q = idqQuota();
+    var btn = document.getElementById("idqGoBtn");
+    if (btn) btn.innerText = "打开拼多多识图（队列 " + n + "）";
+    var h = document.getElementById("idqHint");
+    if (!h) return;
+    if (!n && !q.n){ h.style.display = "none"; return; }
+    h.style.display = "";
+    var last = q.ts.length ? q.ts[q.ts.length - 1] : 0;
+    var wait = last ? Math.max(0, IDQ_MIN_GAP - Math.floor((Date.now() - last) / 1000)) : 0;
+    h.innerText = (n ? ("队列 " + n + " 个：点一下把主图全部存相册，只跳 1 次拼多多；在拼多多 搜索栏相机→相册 依次选刚存的图。") : "队列空了，可以在批量模式里再把商品加进来。")
+      + " 今日已跳 " + q.n + "/" + IDQ_MAX_DAY + " 次，这一小时 " + q.ts.length + "/" + IDQ_MAX_HOUR + " 次"
+      + (wait ? ("（" + wait + " 秒后可再跳）") : "");
+  } catch(e){ }
+}
+setInterval(function(){ try { idqRender(); } catch(e){ } }, 15000);
+function idqJump(){
+  if (!IDQ.length) return toast("识图队列是空的：先在批量模式勾商品，点「勾选的加入识图队列」");
+  var q = idqQuota(), now = Date.now();
+  if (q.n >= IDQ_MAX_DAY) return toast("今天已经跳拼多多 " + q.n + " 次了，先停（换工具号 / 明天再弄）");
+  if (q.ts.length >= IDQ_MAX_HOUR) return toast("这一小时已经跳 " + q.ts.length + " 次了，歇一会儿再弄，别让拼多多觉得是机器");
+  var last = q.ts.length ? q.ts[q.ts.length - 1] : 0;
+  if (last && now - last < IDQ_MIN_GAP * 1000){
+    var wait = Math.ceil((IDQ_MIN_GAP * 1000 - (now - last)) / 1000);
+    return toast("刚跳过一次，" + wait + " 秒后再点（防封号，忍一下）");
+  }
+  var items = IDQ.slice(0, 30).map(function(x){ return {u: x.u, n: x.name}; });
+  var r = "";
+  try { r = callNative("identSaveBatch", JSON.stringify(items), ""); } catch(e){ }
+  if (r === "0") return toast("存相册失败（检查相册权限）");
+  if (!r) return toast("这个版本不支持批量识图，先更新 App");
+  q.n++; q.ts.push(now); idqQuotaSave(q);
+  if (IDQ.length > 30) IDQ = IDQ.slice(30); else IDQ = [];
+  idqSave();
+  toast("已存 " + items.length + " 张主图到相册，只跳这一次拼多多；在拼多多 搜索栏相机→相册 依次选");
+}
+try { idqLoad(); idqRender(); } catch(e){ }
+
 </script>
 <div id="licGate" class="lic"></div>
 <div id="phBig" onclick="bigBgTap(event)" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;width:100%;height:100%;z-index:9999;background:#000;flex-direction:column;align-items:center;justify-content:center">

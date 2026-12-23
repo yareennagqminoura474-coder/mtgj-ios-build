@@ -6,7 +6,7 @@ import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0.1 · 与安卓 5.77 功能对齐（iPad UA）"
+    static let VER = "iOS 2.0.2 · 与安卓 5.78 功能对齐（识图队列 + 防封跳转节流）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -428,6 +428,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             shareImageURL(a)
         case "pddFile":
             identifyFile(a)
+        case "identSaveBatch":
+            saveIdentBatch(a)
         case "api":
             guard accValidNow() else {
                 let m = accLockMessage()
@@ -1216,6 +1218,58 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             return
         }
         toast("取不到这张原图")
+    }
+
+    /// 识图队列：一批主图一次全存相册，然后只打开一次拼多多（一个商品跳一次太频，容易被拼多多风控）
+    func saveIdentBatch(_ json: String) {
+        guard let d = json.data(using: .utf8),
+              let arr = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]] else { toast("识图队列是空的"); return }
+        var urls: [String] = []
+        for o in arr {
+            var u = strVal(o["u"])
+            if u.isEmpty { continue }
+            if u.hasPrefix("http://") { u = "https://" + u.dropFirst(7) }
+            urls.append(u)
+            if urls.count >= 30 { break }
+        }
+        if urls.isEmpty { toast("识图队列里没有可取的主图"); return }
+        toast("正在把这 \(urls.count) 张主图存进相册…")
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var slots = [UIImage?](repeating: nil, count: urls.count)
+        for (i, us) in urls.enumerated() {
+            guard let u = URL(string: us) else { continue }
+            group.enter()
+            URLSession.shared.dataTask(with: u) { data, _, _ in
+                if let d0 = data, let im = UIImage(data: d0) {
+                    lock.lock(); slots[i] = im; lock.unlock()
+                }
+                group.leave()
+            }.resume()
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let s2 = self else { return }
+            let imgs = slots.compactMap { $0 }
+            if imgs.isEmpty { s2.toast("主图都没下载下来，检查网络后再试"); return }
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { st in
+                guard st == .authorized || st == .limited else {
+                    DispatchQueue.main.async { s2.toast("没给相册权限：设置 → 隐私与安全性 → 照片 → 允许添加照片") }
+                    return
+                }
+                PHPhotoLibrary.shared().performChanges({
+                    for im in imgs { PHAssetChangeRequest.creationRequestForAsset(from: im) }
+                }) { ok, _ in
+                    DispatchQueue.main.async {
+                        if ok {
+                            s2.toast("已存 \(imgs.count) 张到相册 → 打开拼多多，搜索栏相机 → 相册 依次选")
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { s2.openPddApp() }
+                        } else {
+                            s2.toast("存相册失败：请到 设置 → 隐私与安全性 → 照片 里允许添加照片")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     func shareImageURL(_ s: String) {

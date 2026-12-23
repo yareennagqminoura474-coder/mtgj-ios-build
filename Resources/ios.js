@@ -282,6 +282,7 @@
     openPdd: function (kw) { post('openPdd', kw, ''); return '1'; },
     pddImg: function (url, id) { post('pddImg', url, id || ''); },
     pddFile: function (p, id) { post('pddFile', p, id || ''); },
+    identSaveBatch: function (j, b) { post('identSaveBatch', j || '[]', ''); return '1'; },
 
     /* ---------- 账号授权桥 ---------- */
     accState: function () { return window.__IOS_ACC || '{"ok":false,"valid":false,"loggedIn":false,"status":"nologin","message":"授权状态读取失败"}'; },
