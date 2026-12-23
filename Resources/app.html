@@ -568,7 +568,8 @@ function showBoth() {
 }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
 /* 缩略图地址后面挂版本号，换过图一定会重新拉，不会被 WebView 缓存挡住 */
-function imgU(u) { return esc(u) + (IMG_V ? ((u.indexOf("?") >= 0 ? "&" : "?") + "mv=" + IMG_V) : ""); }
+function picHttps(u) { u = String(u || ""); return u.replace(/^http:\/\//i, "https://"); }
+function imgU(u) { u = picHttps(u); return esc(u) + (IMG_V ? ((u.indexOf("?") >= 0 ? "&" : "?") + "mv=" + IMG_V) : ""); }
 function norm(x) { return String(x || "").replace(/[\s\-_]/g, "").toLowerCase(); }
 
 /* ---------- 商品字段 ---------- */
@@ -1048,8 +1049,8 @@ async function openDetail(id) {
     $("dCat").textContent = cat.categoryNamePath || cat.categoryName || p.tagName || "-";
     $("dSellBtn").textContent = Number(d.sellStatus) === 1 ? "上架" : "下架";
     $("dMsg").textContent = "";
-    PICS.mains = (d.picture || "").split(",").filter(function (x) { return x; });
-    PICS.details = (d.picContent || "").split(",").filter(function (x) { return x; });
+    PICS.mains = (d.picture || "").split(",").filter(function (x) { return x; }).map(picHttps);
+    PICS.details = (d.picContent || "").split(",").filter(function (x) { return x; }).map(picHttps);
     renderPics();
     if (PICS.mains.length > 8) {
       $("dMsg").textContent = "提醒：这个商品后台现在有 " + PICS.mains.length + " 张主图，超过 8 张上限。建议先删到 8 张以内，再上传 / 拖动排序（不然保存时只留前 8 张）。";
