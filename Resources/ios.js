@@ -168,17 +168,39 @@
         sideGrp(side)[spu] = its;
         BULKSTAT[statKey(spu, side)] = 'ready'; delete BULKERR[statKey(spu, side)];
         bulkQueueSide(spu, side);
+        var back = (typeof BULKONE !== 'undefined' && BULKONE) ? BULKONE : null;
+        if (back) {
+          /* 卡片上的「选主图/选详情图/重选」走的是 bulkSelSide：只临时替换队列，选完要还原 */
+          BULKONE = null;
+          BULKQ = back.q; BULKQI = back.qi; BULKSIDE = back.side || 'main';
+          var inPipe = det && back.side === 'detail' && BULKQ.length && String(BULKQ[BULKQI]) === spu;
+          if (inPipe) {
+            /* 流水线里这个商品的详情图选完：才轮到下一个商品 */
+            BULKSIDE = 'main'; BULKQI++;
+            if (BULKQI >= BULKQ.length) { renderBulkGroups(); renderBatchList(); bulkPickSummary(); try { bulkFinish(); } catch (e2) { } return; }
+            var nx0 = String(BULKQ[BULKQI]);
+            savePipeState(); preselectSide(nx0, 'main');
+            try { phPaint(); refreshBulkHead(); } catch (e3) { }
+            toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx0)) || nx0)).slice(0, 14) + '（点卡片「选主图」继续）');
+          } else {
+            savePipeState();
+            try { phPaint(); refreshBulkHead(); } catch (e4) { }
+            toast('这组' + (det ? '详情图' : '主图') + '改成 ' + its.length + ' 张，正在后台上传');
+          }
+          renderBulkGroups(); renderBatchList(); bulkPickSummary();
+          return;
+        }
         if (!det) {
           BULKSIDE = 'detail'; preselectSide(spu, 'detail'); savePipeState();
           try { phPaint(); refreshBulkHead(); } catch (e1) { }
-          toast('主图 ' + its.length + ' 张已提交（后台在传）；接着选详情图，选好点「上传详情图并下一个」');
+          toast('主图 ' + its.length + ' 张已提交（后台在传）；回到商品卡点「选详情图」继续配详情图');
         } else {
           BULKSIDE = 'main'; BULKQI++;
-          if (BULKQI >= BULKQ.length) { try { bulkFinish(); } catch (e2) { } return; }
+          if (BULKQI >= BULKQ.length) { renderBulkGroups(); renderBatchList(); bulkPickSummary(); try { bulkFinish(); } catch (e2) { } return; }
           var nx = String(BULKQ[BULKQI]);
           savePipeState(); preselectSide(nx, 'main');
           try { phPaint(); refreshBulkHead(); } catch (e3) { }
-          toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx)) || nx)).slice(0, 14));
+          toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx)) || nx)).slice(0, 14) + '（点卡片「选主图」继续）');
         }
         renderBulkGroups(); renderBatchList(); bulkPickSummary();
       } catch (e) { toast('选图出错：' + String((e && e.message) || e)); }
