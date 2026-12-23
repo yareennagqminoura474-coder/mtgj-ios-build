@@ -3,11 +3,12 @@ import WebKit
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 1.6 · iPhone/iPad 通用版（自动回正错误页）"
+    static let VER = "iOS 1.6.1 · iPad UA + 自动回正错误页"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
-    static let UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    // 用户实测：iPad 上用 QQ 浏览器切「iPad UA」才能进商家后台；Android/桌面 UA 都会落到无权限页
+    static let UA = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
     static let supportJS = """
     window.MTGJ2 = { res: function (kind, a, ok, payload) {
@@ -99,8 +100,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         (function(){try{
         var ua = \(jsStr(MainViewController.UA));
         Object.defineProperty(navigator,'userAgent',{get:function(){return ua;},configurable:true});
-        Object.defineProperty(navigator,'platform',{get:function(){return 'Linux armv8l';},configurable:true});
-        Object.defineProperty(navigator,'vendor',{get:function(){return 'Google Inc.';},configurable:true});
+        Object.defineProperty(navigator,'platform',{get:function(){return 'iPad';},configurable:true});
+        Object.defineProperty(navigator,'vendor',{get:function(){return 'Apple Computer, Inc.';},configurable:true});
         }catch(e){}})();
         """
         uc2.addUserScript(WKUserScript(source: uaJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
