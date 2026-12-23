@@ -1,0 +1,148 @@
+import Foundation
+import Darwin
+
+/// 极小的本地 HTTP 服务：把 App 资源用 http://127.0.0.1:port 提供出来。
+/// 为什么不直接 file:// —— WKWebView 里 file:// 页面画进 canvas 会被判“跨域污染”，
+/// toDataURL 直接抛异常，套框（core.js）就废了。走 http 之后同源，一切正常。
+/// 用 POSIX socket 绑 127.0.0.1，避免 Network.framework 在真机上监听 0.0.0.0 被系统拦掉。
+final class LocalServer {
+    static let shared = LocalServer()
+    private var listenFD: Int32 = -1
+    private var stopped = false
+    private(set) var port: UInt16 = 0
+    private(set) var lastError = ""
+
+    func start() -> UInt16 {
+        if listenFD >= 0 && port > 0 { return port }
+        stopped = false
+        lastError = ""
+
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        if fd < 0 {
+            lastError = "socket 失败 \(errno)"
+            return 0
+        }
+
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+
+        let bindRes = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if bindRes != 0 {
+            lastError = "bind 失败 \(errno)"
+            close(fd)
+            return 0
+        }
+
+        if listen(fd, 32) != 0 {
+            lastError = "listen 失败 \(errno)"
+            close(fd)
+            return 0
+        }
+
+        var actual = sockaddr_in()
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let nameRes = withUnsafeMutablePointer(to: &actual) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(fd, $0, &len)
+            }
+        }
+        if nameRes != 0 || actual.sin_port == 0 {
+            lastError = "getsockname 失败 \(errno)"
+            close(fd)
+            return 0
+        }
+
+        listenFD = fd
+        port = UInt16(bigEndian: actual.sin_port)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.acceptLoop(fd)
+        }
+        return port
+    }
+
+    private func acceptLoop(_ fd: Int32) {
+        while !stopped {
+            var caddr = sockaddr_in()
+            var clen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let cfd = withUnsafeMutablePointer(to: &caddr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    accept(fd, $0, &clen)
+                }
+            }
+            if cfd < 0 {
+                if errno == EINTR { continue }
+                usleep(20000)
+                continue
+            }
+            var one: Int32 = 1
+            setsockopt(cfd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            handle(cfd)
+        }
+    }
+
+    private func handle(_ cfd: Int32) {
+        var buf = [UInt8](repeating: 0, count: 65536)
+        let n = buf.withUnsafeMutableBytes { raw -> Int in
+            guard let base = raw.baseAddress else { return -1 }
+            return recv(cfd, base, raw.count - 1, 0)
+        }
+        guard n > 0 else { close(cfd); return }
+        let req = String(decoding: buf[0..<n], as: UTF8.self)
+        var path = "/"
+        if let first = req.split(separator: "\r\n").first {
+            let parts = first.split(separator: " ")
+            if parts.count >= 2 { path = String(parts[1]) }
+        }
+        if let qi = path.firstIndex(of: "?") { path = String(path[..<qi]) }
+        if path == "/" { path = "/app.html" }
+        let name = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let ns = name as NSString
+        var body = Data("not found".utf8)
+        var code = "404 Not Found"
+        var ctype = "text/plain; charset=utf-8"
+        if let u = Bundle.main.url(forResource: ns.deletingPathExtension, withExtension: ns.pathExtension),
+           let d = try? Data(contentsOf: u) {
+            body = d
+            code = "200 OK"
+            ctype = LocalServer.mime(name)
+        }
+        let head = "HTTP/1.1 \(code)\r\nContent-Type: \(ctype)\r\nContent-Length: \(body.count)\r\n" +
+            "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        var resp = Data(head.utf8)
+        resp.append(body)
+
+        resp.withUnsafeBytes { raw in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
+            var sent = 0
+            while sent < resp.count {
+                let r = send(cfd, base + sent, resp.count - sent, 0)
+                if r <= 0 { break }
+                sent += r
+            }
+        }
+        close(cfd)
+    }
+
+    static func mime(_ n: String) -> String {
+        let e = (n as NSString).pathExtension.lowercased()
+        switch e {
+        case "html": return "text/html; charset=utf-8"
+        case "js": return "application/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "json": return "application/json; charset=utf-8"
+        default: return "application/octet-stream"
+        }
+    }
+}

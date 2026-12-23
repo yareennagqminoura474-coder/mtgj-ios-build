@@ -1,0 +1,2646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>美团商品管家</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#f7f8fa;color:#171c26;font:15px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.hd{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid #eef0f4;padding:10px 14px;display:flex;align-items:center;gap:8px}
+.hd b{font-size:16px}
+.hd .st{margin-left:auto;font-size:12px;color:#8a8f98}
+.dot{display:inline-block;width:7px;height:7px;border-radius:4px;background:#43b581;margin-right:5px}
+.dot.off{background:#e5484d}
+.wrap{padding:12px 14px 110px}
+.card{background:#fff;border:1px solid #eef0f4;border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:14px;color:#3a4250;font-weight:600}
+.big{display:block;width:100%;border:0;border-radius:11px;padding:15px;font-size:16px;font-weight:600;
+  background:linear-gradient(135deg,#ff6b9d,#ff4f86);color:#fff;margin-bottom:10px}
+.big:disabled{opacity:.45}
+.btn{display:block;width:100%;border:1px solid #e6e8ee;background:#fff;border-radius:11px;padding:13px;font-size:15px;color:#2b3240;margin-bottom:9px}
+.btn.ghost{background:#fbfbfc;color:#6b7280;font-size:13px;padding:10px}
+input[type=text],input[type=search],select{width:100%;border:1px solid #e6e8ee;border-radius:10px;padding:12px;font-size:15px;outline:0;background:#fff}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.pcard{display:flex;gap:10px;padding:10px;background:#fff;border:1px solid #eef0f4;border-radius:12px;margin-bottom:8px;align-items:flex-start}
+.pcard.on{border-color:#ff4f86;background:#fff8fb}
+.pcard .th{width:62px;height:62px;border-radius:9px;object-fit:cover;background:#f0f2f6;flex:0 0 62px}
+.pcard .i{flex:1;min-width:0}
+.pcard .t{font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard .m{font-size:11px;color:#9aa0aa;margin-top:3px;word-break:break-all}
+.cp{display:inline-block;font-size:10px;color:#c9396a;border:1px solid #ffd6e6;background:#fff5f9;border-radius:5px;padding:0 4px;margin-left:5px;line-height:15px}
+.rl{font-size:11px;margin-top:2px}
+.rl.ok{color:#1a9c5b}
+.rl.low{color:#d97706}
+.rl.zero{color:#d92d20}
+.rl.none{color:#b0b6c0}
+.chip{display:inline-block;font-size:12px;border:1px solid #e6e8ee;border-radius:8px;padding:5px 8px;background:#fff;color:#4b5563}
+.chip.on{border-color:#ff4f86;color:#c9396a;background:#fff5f9}
+.pcard .r{flex:0 0 auto;text-align:right;font-size:12px;min-width:66px}
+.price{color:#e5484d;font-weight:600;font-size:14px}
+.badge{display:inline-block;font-size:11px;border-radius:5px;padding:1px 5px;margin-top:3px}
+.b-sale{color:#136f42;background:#eefaf3}
+.b-off{color:#8a8f98;background:#f0f2f6}
+.b-out{color:#b42318;background:#fff1f0}
+.ops{display:flex;flex-direction:column;gap:5px;flex:0 0 auto}
+.mini{font-size:11px;padding:5px 7px;border:1px solid #e6e8ee;border-radius:7px;background:#fff;color:#4b5563;white-space:nowrap}
+.mini.pdd{color:#e02e24;border-color:#ffd9d6;background:#fff7f6}
+.mini.pk{color:#c9396a;border-color:#ffd6e6;background:#fff5f9}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:8px}
+.grid .it{position:relative;border-radius:10px;overflow:hidden;background:#f0f2f6;height:104px}
+.grid .it img{width:100%;height:100%;object-fit:cover;display:block}
+.grid .it .x{position:absolute;right:4px;top:4px;width:20px;height:20px;border-radius:10px;background:rgba(0,0,0,.55);
+  color:#fff;font-size:13px;line-height:20px;text-align:center}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #eef0f4;padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:8}
+.hide{display:none!important}
+.mt{color:#8a8f98;font-size:12px;margin-top:6px}
+.tabs{display:flex;background:#fff;border-bottom:1px solid #eef0f4}
+.tabs div{flex:1;text-align:center;padding:11px 0;font-size:14px;color:#8a8f98}
+.tabs div.on{color:#ff4f86;font-weight:600;box-shadow:inset 0 -2px 0 #ff4f86}
+.warn{background:#fff4f4;border:1px solid #ffd6d6;color:#b42318;border-radius:10px;padding:10px;font-size:13px;margin-bottom:10px}
+.prog{height:6px;background:#f0f2f6;border-radius:3px;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8fb4,#ff4f86);transition:width .25s}
+.cfg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f3f4f7;font-size:14px}
+.cfg:last-child{border-bottom:0}
+.cfg>span{flex:0 0 auto;color:#3a4250}
+.cfg select,.cfg input{border:1px solid #e6e8ee;border-radius:8px;padding:7px 9px;font-size:14px;background:#fff;max-width:66%;flex:1;text-align:right}
+.sheet{position:fixed;top:0;left:0;right:0;bottom:0;background:#f7f8fa;z-index:60;overflow:auto;display:none;-webkit-overflow-scrolling:touch}
+.sheet.on{display:block}
+.sheet .top{position:sticky;top:0;background:#fff;padding:9px 14px;display:flex;align-items:center;border-bottom:1px solid #eef0f4;z-index:2}
+.sheet .top>*+*{margin-left:10px}
+.sheet .top .tt{flex:1;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pics{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:8px;padding:2px 0 8px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pics .p{position:relative;text-align:center;transition:transform .12s ease}
+.pics .p.drag{transform:scale(1.06);z-index:3}
+.pics .p img{width:100%;height:118px;border-radius:9px;object-fit:cover;background:#f0f2f6;border:2px solid transparent;pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pics .p.drag img{box-shadow:0 8px 20px rgba(0,0,0,.28);border-color:#ff9fbe}
+.pics .p.first img{border-color:#ff4f86}
+.pics .p .b{display:flex;margin-top:3px}
+.pics .p .b button{flex:1;font-size:10px;padding:2px 0;border:1px solid #e6e8ee;border-radius:6px;background:#fff;color:#5b6472;line-height:16px}
+.pics .empty{color:#9aa0aa;font-size:12px;padding:8px 2px}
+/* 点图放大看 */
+.viewer{position:fixed;left:0;right:0;top:0;bottom:0;background:#000;z-index:95;display:none;overflow:hidden}
+.viewer.on{display:block}
+.viewer img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;will-change:transform}
+.viewer .vbar{position:absolute;left:0;right:0;top:0;height:44px;display:flex;align-items:center;padding:0 10px;color:#fff;font-size:13px;z-index:2;
+  background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,0))}
+.viewer .vbar .idx{flex:1;text-align:center}
+.viewer .vbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:13px}
+.viewer .vtip{position:absolute;left:0;right:0;bottom:16px;text-align:center;color:#c9cdd6;font-size:11px;z-index:2}
+/* 上传进度浮条（详情页关掉相册也能看见） */
+.upbar{position:fixed;left:10px;right:10px;bottom:18px;background:#2b3140;color:#fff;border-radius:12px;padding:10px 12px;
+  font-size:13px;z-index:90;display:none;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+.upbar.on{display:flex}
+.upbar .tt{flex:1;margin-right:8px;line-height:18px}
+.upbar button{background:#ff4f86;color:#fff;border:0;border-radius:8px;padding:6px 10px;font-size:12px;flex:0 0 auto}
+/* 这台手机是 Chrome 83 内核，flex 的 gap 不支持，用 margin 兜底 */
+.hd>*+*{margin-left:8px}
+.row>*+*{margin-left:8px}
+.pcard>*+*{margin-left:10px}
+.ops>*+*{margin-top:5px}
+.cfg>*+*{margin-left:8px}
+.pics .p .b>*+*{margin-left:4px}
+/* 最近照片多选网格 */
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);grid-gap:6px}
+.pgrid .it{position:relative;height:86px;border-radius:8px;overflow:hidden;background:#eef0f4;border:3px solid transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pgrid .it img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pgrid .it.on{border-color:#ff4f86}
+.pgrid .it .ord{position:absolute;left:3px;top:3px;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#ff4f86;color:#fff;font-size:12px;font-weight:bold;padding:0 4px;display:none}
+.pgrid .it.on .ord{display:block}
+.pgrid .it .ck{position:absolute;right:3px;bottom:3px;width:20px;height:20px;border-radius:10px;background:#ff4f86;color:#fff;font-size:12px;line-height:20px;text-align:center;display:none}
+.pgrid .it.on .ck{display:block}
+</style>
+</head>
+<body>
+
+<div class="hd">
+  <b>美团商品管家</b><span class="st"><span class="dot off" id="dSt"></span><span id="stT">未登录</span></span>
+</div>
+<div class="mt" id="bStat" style="padding:4px 14px;background:#fff;border-bottom:1px solid #eef0f4">后台连接：检测中…</div>
+<div class="hide" id="accBar" style="padding:8px 12px;background:#fff6f8;border-bottom:1px solid #ffdbe5">
+  <div id="accTxt" style="font-size:13px;color:#a3193c;line-height:1.5">换账号…</div>
+  <div class="row" style="margin-top:6px">
+    <button class="btn ghost" style="margin:0" onclick="accRetry()">重试读店铺号</button>
+    <button class="btn ghost" style="margin:0" onclick="accManual()">手动填店铺号</button>
+    <button class="btn ghost" style="margin:0" onclick="accHide()">收起</button>
+  </div>
+</div>
+<div class="tabs">
+  <div id="t1" class="on" onclick="tab(1)">商品</div>
+  <div id="t2" onclick="tab(2)">批量</div>
+  <div id="t3" onclick="tab(3)">套框</div>
+  <div id="t4" onclick="tab(4)">设置</div>
+</div>
+
+<!-- ========== 商品 ========== -->
+<div class="wrap" id="p1">
+  <div id="needLogin" class="hide">
+    <div class="card">
+      <h3>先登录一次美团商家后台</h3>
+      <div class="mt">用你自己的账号登（不会外传任何东西），登完回到这里。</div>
+      <button class="big" onclick="doLogin()">登录美团商家后台</button>
+    </div>
+  </div>
+  <div id="pList">
+    <input type="search" id="kw" placeholder="搜商品名 / SPU / UPC / 店内码" oninput="renderList()">
+    <div class="row" style="margin-top:8px">
+      <select id="stSel" onchange="renderList()">
+        <option value="0">全部状态</option>
+        <option value="1">售卖中</option>
+        <option value="2">已下架</option>
+        <option value="3">已售罄</option>
+      </select>
+      <select id="tagSel" onchange="renderList()"><option value="0">全部分类</option></select>
+      <select id="realSel" onchange="renderList()">
+        <option value="0">全部实库</option>
+        <option value="u">实库未填</option>
+        <option value="low">实库≤5</option>
+        <option value="zero">实库=0</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" onclick="loadProducts(true)" style="margin:0">刷新商品库</button>
+      <button class="btn ghost" onclick="exportCsv()" style="margin:0">导出清单 CSV</button>
+    </div>
+    <div class="mt" id="expT"></div>
+    <div class="mt" id="cnt">还没拉商品</div>
+    <div class="prog hide" id="pgWrap"><i id="pg"></i></div>
+    <div id="ul" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- ========== 批量 ========== -->
+<div class="wrap hide" id="p2">
+  <div class="card">
+    <h3>1. 勾选商品</h3>
+    <input type="search" id="kw2" placeholder="搜名称 / SPU / UPC / 店内码" oninput="renderBatchList()">
+    <div class="row" style="margin-top:8px">
+      <select id="stSel2" onchange="renderBatchList()">
+        <option value="0">全部状态</option>
+        <option value="1">售卖中</option>
+        <option value="2">已下架</option>
+        <option value="3">已售罄</option>
+      </select>
+      <select id="tagSel2" onchange="renderBatchList()"><option value="0">全部分类</option></select>
+      <select id="realSel2" onchange="renderBatchList()">
+        <option value="0">全部实库</option>
+        <option value="u">实库未填</option>
+        <option value="low">实库≤5</option>
+        <option value="zero">实库=0</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" onclick="batchAll()" style="margin:0">全选当前筛选</button>
+      <button class="btn ghost" onclick="batchNone()" style="margin:0">清空选择</button>
+    </div>
+    <div class="mt" id="bCnt">已选 0 个</div>
+    <div id="bul" style="margin-top:8px;max-height:46vh;overflow:auto"></div>
+  </div>
+
+  <div class="card">
+    <h3>2. 批量改价</h3>
+    <div class="cfg"><span>方式</span>
+      <select id="opPrice">
+        <option value="set">统一设为</option>
+        <option value="add">加价</option>
+        <option value="sub">减价</option>
+        <option value="pct">按比例 %</option>
+      </select>
+    </div>
+    <div class="cfg"><span>数值</span><input id="valPrice" inputmode="decimal" placeholder="如 29.9 或 10"></div>
+    <button class="btn" onclick="runBulk('price')">执行改价</button>
+  </div>
+
+  <div class="card">
+    <h3>3. 批量改库存</h3>
+    <div class="cfg"><span>方式</span>
+      <select id="opStock"><option value="set">统一设为</option><option value="add">加</option><option value="sub">减</option></select>
+    </div>
+    <div class="cfg"><span>数值</span><input id="valStock" inputmode="numeric" placeholder="如 99"></div>
+    <button class="btn" onclick="runBulk('stock')">执行改库存</button>
+  </div>
+
+  <div class="card">
+    <h3>4. 批量上下架</h3>
+    <div class="row">
+      <button class="btn" onclick="runBulk('on')" style="margin:0">全部上架</button>
+      <button class="btn" onclick="runBulk('off')" style="margin:0">全部下架</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>5. 批量套框上传（一个商品配一组图）</h3>
+    <div class="mt">勾几个商品 → 点「开始配图」，相册里逐个商品选图：每组最多 8 张，角上 1 号就是封面。配完一起上传，一个商品一次配齐它的全部主图。</div>
+    <button class="btn" onclick="openPh('bulk')">开始配图（逐个商品选）</button>
+    <button class="mini" id="bulkFrameBtn" onclick="toggleBulkFrame()" style="margin-top:8px">批量上传时套框：开</button>
+    <div class="mt" id="bPick" style="margin-top:6px">还没开始配图</div>
+    <div class="row" style="margin-top:6px"><button class="mini" onclick="bulkClearAll()">清空全部分组</button></div>
+    <div id="bGroups" style="margin-top:8px"></div>
+    <button class="btn" id="bulkGoBtn" onclick="runBulk('upload')">开始套框并上传</button>
+  </div>
+
+  <div class="card">
+    <h3>进度</h3>
+    <div class="prog"><i id="pg2"></i></div>
+    <div class="mt" id="bLog">-</div>
+  </div>
+</div>
+
+<!-- ========== 套框 ========== -->
+<div class="wrap hide" id="p3">
+  <div class="card hide" id="frameWarn" style="border:1px solid #ffd0dd;background:#fff7fa">
+    <h3 style="color:#a3193c">本店还没设边框</h3>
+    <div class="mt" id="frameWarnT">这个店没有专属边框，套框会被拦住，先选一张。</div>
+    <button class="btn" onclick="pickFrame()">选一张作为「本店边框」</button>
+  </div>
+  <div class="card" id="curBox">
+    <h3>当前商品</h3>
+    <input type="search" id="p3q" placeholder="输 UPC / 商品名 / SPU 直接选商品" oninput="qPick()">
+    <div id="p3hits"></div>
+    <div style="font-size:14px" id="curName">还没选商品 —— 上面搜 UPC，或去「商品」点一个</div>
+    <div class="mt" id="curMeta"></div>
+    <button class="btn ghost" onclick="identProd(SEL?SEL.id:'')">识图：拿这个商品的主图去拼多多搜同款</button>
+  </div>
+
+  <div class="card">
+    <h3>1. 选图（拼多多长按保存的图直接从相册选）</h3>
+    <button class="btn" onclick="openPh('single')">从最近照片选（一次勾好几张）</button>
+    <button class="btn ghost" onclick="pickFor('single')">用系统选择器选（备选）</button>
+    <button class="btn ghost" id="clrBtn" onclick="clearPicked()">清空已选（0 张）</button>
+    <div class="grid" id="grid"></div>
+    <div class="mt" id="pickT">可以分几次加，凑齐了再一起上传</div>
+  </div>
+
+  <div class="card">
+    <h3>2. 处理方式</h3>
+    <div class="cfg"><span>版式</span>
+      <select id="layout" onchange="setCfg('layout',this.value)">
+        <option value="blur">柔焦满铺（推荐）</option>
+        <option value="white">白底贴边</option>
+      </select>
+    </div>
+    <div class="cfg"><span>输出尺寸</span>
+      <select id="size" onchange="setCfg('size',this.value)">
+        <option value="800">800×800（主图）</option>
+        <option value="600">600×600</option>
+      </select>
+    </div>
+    <div class="cfg"><span>上传到</span>
+      <select id="mode" onchange="setCfg('mode',this.value)">
+        <option value="append">放最前当主图（留原图）</option>
+        <option value="top">只换第一张</option>
+      </select>
+    </div>
+    <div class="cfg"><span>详情图也套框</span>
+      <select id="dframe" onchange="setCfg('detailFrame',this.value)">
+        <option value="0">不套（长图直接传，推荐）</option>
+        <option value="1">套 800 方框</option>
+      </select>
+    </div>
+    <div class="cfg"><span>批量模式</span>
+      <select id="batch" onchange="setBatch(this.value)">
+        <option value="0">关：只传当前选中的商品</option>
+        <option value="1">开：按文件名分商品</option>
+      </select>
+    </div>
+    <div class="mt">批量模式：图片文件名里带 SPU / UPC / 店内码 的，自动分到对应商品，
+      一次能传几十张给多个商品（例：6901234567890_1.jpg）。</div>
+  </div>
+
+  <div class="bar">
+    <button class="big" id="goBtn" style="margin:0" onclick="runAll()" disabled>套框并上传到美团</button>
+  </div>
+</div>
+
+<!-- ========== 设置 ========== -->
+<div class="wrap hide" id="p4">
+  <div class="card">
+    <h3>店铺（可以存多个店）</h3>
+    <div class="cfg"><span>店铺 ID（wmPoiId）</span>
+      <input type="text" id="poi" style="text-align:right" onchange="setCfg('poi',this.value.trim())">
+    </div>
+    <div class="mt">拉商品库用的店铺号。不知道就点下面从后台读一次；读出来会自动存成一条店铺档案。</div>
+    <button class="btn ghost" onclick="guessPoi()">从后台读一次店铺号</button>
+    <div class="mt" style="margin-top:10px">店铺档案（点一下切店，商品缓存按店铺分开存，不会串）：</div>
+    <div id="storeList" style="margin-top:2px"></div>
+    <div style="margin-top:12px;border-top:1px dashed #eef0f4;padding-top:10px">
+      <div style="font-weight:600;font-size:14px;margin-bottom:6px">本店边框（每个店各存一张，换店自动换）</div>
+      <div class="row" style="align-items:flex-start">
+        <img id="framePrev" alt="" style="width:76px;height:76px;border-radius:10px;border:1px solid #eef0f4;background:#fafafa;object-fit:contain">
+        <div style="flex:1;min-width:0">
+          <div class="mt" id="frameTxt" style="margin-top:0">-</div>
+          <button class="btn ghost" onclick="pickFrame()">选一张作为本店边框</button>
+          <button class="btn ghost" onclick="resetFrame()">恢复默认（有觉物）</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>导出 / 清单</h3>
+    <button class="btn" onclick="exportCsv()">导出商品清单（CSV）</button>
+    <button class="btn ghost" onclick="callNative('shareLast','','')">再发一次上次导出的清单</button>
+    <button class="btn ghost" onclick="exportCsvDownload()">另存到手机「下载」目录</button>
+    <div class="mt">清单含 UPC / 店内码 / 名称 / 分类 / 售价 / 库存 / 实际库存 / 状态 / 主图数。</div>
+  </div>
+  <div class="card">
+    <h3>登录</h3>
+    <button class="btn" onclick="doLogin()">打开美团商家后台登录</button>
+    <button class="btn" onclick="switchAccount()">换账号登录（换别的店）</button>
+    <button class="btn ghost" onclick="logout()">清掉登录状态</button>
+    <div class="mt">换账号：清掉当前登录 → 登另一个美团账号 → 自动读新店铺号并拉商品；旧店的缓存和实际库存都留着，随时切回来。</div>
+  </div>
+  <div class="card">
+    <h3>诊断（连不上/拉不到商品点这里）</h3>
+    <div class="row">
+      <button class="btn" onclick="runDiag()" style="margin:0">一键自检</button>
+      <button class="btn ghost" onclick="callNative('reconnect','','')" style="margin:0">重连后台</button>
+    </div>
+    <button class="btn ghost" onclick="copyDiag()">复制自检结果发我</button>
+    <textarea id="diagBox" readonly placeholder="点「一键自检」后这里出结果"
+      style="width:100%;height:120px;border:1px solid #e6e8ee;border-radius:8px;padding:8px;font-size:12px;color:#3a4250"></textarea>
+    <div class="mt" id="diagT"></div>
+  </div>
+  <div class="card">
+    <h3>版本</h3>
+    <div class="mt" id="verT">-</div>
+    <div class="mt" style="margin-top:8px">套框参数与电脑端一致：商品等比放进 740×740 内容区，绝不裁切，边框压在最上层。</div>
+  </div>
+</div>
+
+<!-- ========== 商品详情（全屏） ========== -->
+<div class="sheet" id="sheet">
+  <div class="top">
+    <button class="mini" onclick="closeSheet()">← 返回</button>
+    <div class="tt" id="dTitle">商品</div>
+    <button class="mini" id="dSellBtn" onclick="toggleSell()">上/下架</button>
+  </div>
+  <div class="wrap" style="padding-top:12px">
+    <div class="card">
+      <h3>资料（改完点保存）</h3>
+      <div class="cfg"><span>名称</span><input type="text" id="dName"></div>
+      <div class="cfg"><span>补充语</span><input type="text" id="dSub" placeholder="可空"></div>
+      <div class="cfg"><span>价格 ¥</span><input type="text" id="dPrice" inputmode="decimal"></div>
+      <div class="cfg"><span>库存</span><input type="text" id="dStock" inputmode="numeric"></div>
+      <div class="cfg"><span>实际库存（自己看）</span><input type="text" id="dReal" inputmode="numeric" placeholder="填你自己的实数" onchange="realSave()"></div>
+      <div class="mt" style="margin:-2px 0 8px">实际库存只记在手机本地，不改美团库存；商品列表显示「实库 N」，导出清单也带上。</div>
+      <div class="cfg"><span>条形码 UPC</span><input type="text" id="dUpc" inputmode="numeric"></div>
+      <div class="cfg"><span>店内码</span><input type="text" id="dCode"></div>
+      <div class="cfg"><span>分类</span><div class="mt" id="dCat" style="text-align:right;margin:0"></div></div>
+      <button class="big" style="margin-top:10px;margin-bottom:0" onclick="saveFields()">保存资料</button>
+      <div class="mt" id="dMsg"></div>
+    </div>
+
+    <div class="card">
+      <h3>主图（第 1 张是封面 · 最多 8 张）</h3>
+      <div class="pics" id="dMains"></div>
+      <button class="btn" onclick="openPh('main')">从最近照片加主图（套框）</button>
+      <button class="btn" onclick="openPh('mainraw')">从最近照片加主图（不套框）</button>
+      <button class="btn ghost" onclick="pickFor('main')">系统选择器（套框）</button>
+      <button class="btn ghost" onclick="pickFor('mainraw')">系统选择器（不套框）</button>
+      <div class="mt">点「设封面」把这张挪到第一张；「删」只从主图里去掉。
+        调顺序：直接按住照片左右拖，松手自动保存（不用长按、不用手柄）。
+        加图两个按钮：要套框点「套框」，这个店不套框就点「不套框」，总共最多 8 张。</div>
+    </div>
+
+    <div class="card">
+      <h3>详情图</h3>
+      <div class="pics" id="dDets"></div>
+      <button class="btn" onclick="openPh('detail')">从最近照片加详情图（可多选）</button>
+      <button class="btn ghost" onclick="pickFor('detail')">系统选择器（备选）</button>
+    </div>
+
+    <div class="card">
+      <h3>快捷</h3>
+      <button class="btn" onclick="jumpUpload()">拿这个商品去套框上传</button>
+      <button class="btn ghost" onclick="copyName(CUR?CUR.id:'')">复制商品名</button>
+      <button class="btn" onclick="identProd(CUR?CUR.id:'')">识图：拿主图去拼多多搜同款</button>
+      <button class="btn ghost" onclick="toPdd(CUR?CUR.id:'')">搜拼多多同款</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 点图放大看 ========== -->
+<div class="viewer" id="viewer">
+  <div class="vbar"><button onclick="vClose()">关闭</button><div class="idx" id="vIdx"></div><button onclick="vZoom()">放大</button></div>
+  <img id="vImg">
+  <div class="vtip">双指缩放 · 双击放大/还原 · 放大后手指拖动画 · 点图空白处关闭</div>
+</div>
+
+<!-- ========== 最近照片多选（应用内，快） ========== -->
+<div class="sheet" id="phSheet">
+  <div class="top">
+    <div class="tt" id="phT">最近照片</div>
+    <button class="mini" id="phSortBtn" onclick="phSort()">顺序：保存时间 ↑</button>
+    <button class="mini" id="phRangeBtn" onclick="phRange()">范围选：关</button>
+    <button class="mini" id="phDragBtn" onclick="phDrag()">连选：关</button>
+    <button class="mini" onclick="phAll()">全选</button>
+    <button class="mini" onclick="closePh()">关闭</button>
+  </div>
+  <div class="hide" id="phBulk" style="margin:0 0 10px;padding:10px;border-radius:12px;background:#fff7fa;border:1px solid #ffd0dd">
+    <div style="font-weight:700;font-size:15px;color:#a3193c" id="phBulkT">第 1 个商品</div>
+    <div class="mt" id="phBulkSub" style="margin-top:3px"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="mini" onclick="bulkSkip()">跳过这个</button>
+      <button class="mini" onclick="bulkPrev()">回上一个</button>
+      <button class="mini" onclick="bulkStop()">直接去上传</button>
+    </div>
+  </div>
+  <div style="padding:10px 12px 130px">
+    <div class="mt" id="phTip" style="margin:0 0 8px">正在读相册…</div>
+    <div style="margin:0 0 8px"><button class="mini" onclick="phReload()">刷新相册</button>
+      <button class="mini" onclick="phClear()" style="margin-left:6px">清空已选</button></div>
+    <div class="pgrid" id="phGrid"></div>
+  </div>
+  <div class="bar">
+    <button class="btn" onclick="phDone()" id="phOk" style="margin:0">加到已选（0 张）</button>
+  </div>
+</div>
+
+<input type="file" id="fi" accept="image/*" multiple hidden>
+<input type="file" id="frameFi" accept="image/*" hidden>
+
+<!-- 上传进度浮条：相册关掉以后也能看见传到第几张、失败了能重试 -->
+<div class="upbar" id="upBar">
+  <div class="tt" id="upT"></div>
+  <button id="upBtn" onclick="retryFails()" style="display:none">重试失败</button>
+  <button onclick="upBar(false)" style="background:transparent;color:#c8ccd6;padding:6px 2px 6px 8px">×</button>
+</div>
+
+<script src="core.js"></script>
+<script>
+var CFG = { poi: "", layout: "blur", size: "800", mode: "append", batch: "0", lastSpu: "", detailFrame: "0", stores: [] };
+var PROD = [], TAGS = [], SEL = null, CUR = null, DETAIL = null, PICKED = [], PICKFOR = "", IMG_V = 0;
+/* 批量配图：一个商品一组图（BULKQ 是勾选商品顺序，BULKGRP[spu] 是那一组） */
+var BULKQ = [], BULKQI = 0, BULKGRP = {}, BULKMODE = false;
+var PICS = { mains: [], details: [] };
+var REAL = {};                      // 自己记的实际库存：poi|spu -> 数量（只存本地 localStorage）
+var BATCHSET = {};                 // id -> true
+var LIST_LIMIT = 400;              // 列表一次最多渲染多少张卡（手机上别一次刷 2000 个 DOM）
+var FRAME = null, BUSY = false, ENRICHING = false, BULKRUN = false, AUTORETRIED = false;
+var CACHE_T = 0;                   // 商品缓存时间戳
+
+/* ---------- 商品本地缓存（开了就秒出，不用每次等 30 秒） ---------- */
+function cacheKey() { return "mtgj_prods_" + (CFG.poi || "x"); }
+function saveProds() {
+  try {
+    localStorage.setItem(cacheKey(), JSON.stringify({ t: Date.now(), list: PROD }));
+    CACHE_T = Date.now();
+  } catch (e) { }
+}
+function loadCachedProds() {
+  try {
+    var o = JSON.parse(localStorage.getItem(cacheKey()) || "null");
+    if (!o || !o.list || !o.list.length) return 0;
+    PROD = o.list; CACHE_T = o.t || 0;
+    return PROD.length;
+  } catch (e) { return 0; }
+}
+function agoText(t) {
+  if (!t) return "";
+  var m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return "刚刚";
+  if (m < 60) return m + " 分钟前";
+  var h = Math.floor(m / 60);
+  return h < 24 ? h + " 小时前" : Math.floor(h / 24) + " 天前";
+}
+var $ = function (id) { return document.getElementById(id); };
+var apiSeq = 0, apiCb = {};
+var upSeq = 0, upCb = {};
+
+/* ---------- 原生桥 ---------- */
+var N = window.MTGJ || null;
+function callNative(fn, a, b) { try { return N && N[fn] ? N[fn](a, b) : ""; } catch (e) { return ""; } }
+function toast(m) { try { N && N.toast ? N.toast(String(m)) : console.log(m); } catch (e) { } }
+
+function api(fn, args) {
+  return new Promise(function (res, rej) {
+    if (!N) return rej(new Error("不在 App 里，没有接口"));
+    var id = ++apiSeq;
+    apiCb[id] = { res: res, rej: rej };
+    setTimeout(function () { if (apiCb[id]) { delete apiCb[id]; rej(new Error("超时（40 秒）")); } }, 40000);
+    N.api(id, fn, JSON.stringify(args || []));
+  });
+}
+window.__api = function (id, ok, payload) {
+  var c = apiCb[id]; if (!c) return; delete apiCb[id];
+  if (ok === "1" || ok === 1 || ok === true) {
+    var d = payload;
+    try { d = JSON.parse(payload); } catch (e) { }
+    c.res(d);
+  } else c.rej(new Error(payload || "接口失败"));
+};
+function up(b64, name) {
+  return new Promise(function (res, rej) {
+    if (!N) return rej(new Error("不在 App 里"));
+    var id = ++upSeq;
+    upCb[id] = { res: res, rej: rej };
+    setTimeout(function () { if (upCb[id]) { delete upCb[id]; rej(new Error("上传超时（60 秒）")); } }, 60000);
+    N.upload(id, b64, name || "a.jpg");
+  });
+}
+window.__up = function (id, ok, payload) {
+  var c = upCb[id]; if (!c) return; delete upCb[id];
+  if (ok === "1" || ok === 1 || ok === true) c.res(payload);
+  else c.rej(new Error(payload || "上传失败"));
+};
+
+/* ---------- 配置 ---------- */
+function loadCfg() {
+  var s = callNative("cfg", "", "");
+  if (s) { try { var o = JSON.parse(s); for (var k in o) if (o[k] !== undefined && o[k] !== null) CFG[k] = o[k]; } catch (e) { } }
+  $("layout").value = CFG.layout; $("size").value = CFG.size; $("mode").value = CFG.mode;
+  if ($("dframe")) $("dframe").value = String(CFG.detailFrame || "0");
+  $("batch").value = String(CFG.batch || "0");
+  $("poi").value = CFG.poi || "";
+  $("verT").textContent = callNative("ver", "", "") || "-";
+}
+function setCfg(k, v) { CFG[k] = v; callNative("setCfg", JSON.stringify(CFG), ""); }
+function setLogin(ok) {
+  $("dSt").className = "dot" + (ok ? "" : " off");
+  $("stT").textContent = ok ? "已登录" : "未登录";
+  if (!ok) { $("needLogin").className = ""; $("pList").className = "hide"; }
+  else { $("needLogin").className = "hide"; $("pList").className = ""; }
+}
+/* 拉失败时用：登录卡片和列表同时显示，别把列表藏掉 */
+function showBoth() {
+  $("needLogin").className = ""; $("pList").className = "";
+}
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
+/* 缩略图地址后面挂版本号，换过图一定会重新拉，不会被 WebView 缓存挡住 */
+function imgU(u) { return esc(u) + (IMG_V ? ((u.indexOf("?") >= 0 ? "&" : "?") + "mv=" + IMG_V) : ""); }
+function norm(x) { return String(x || "").replace(/[\s\-_]/g, "").toLowerCase(); }
+
+/* ---------- 商品字段 ---------- */
+function skuOf(p) { return (p.wmProductSkus || [])[0] || {}; }
+function upcOf(p) { var s = skuOf(p); return String(p._upc || p.upcCode || s.upcCode || s.upc || ""); }
+function codeOf(p) { var s = skuOf(p); return String(p._code || s.shelfNum || s.skuCode || ""); }
+function nameOf(p) { return p.name || p.spTitle || ("商品 " + p.id); }
+function priceOf(p) { var s = skuOf(p), v = s.price; return (v == null || v === "") ? "" : ("¥" + (Math.round(parseFloat(v) * 100) / 100)); }
+function stockOf(p) { var s = skuOf(p), v = s.stock; return (v == null || v === "") ? 0 : parseInt(v, 10); }
+function stateOf(p) {
+  if (Number(p.sellStatus) === 1 || p.isPlatformStopSell) return 2;
+  /* 这个店 limitStock=1 也能 stock=0 继续卖（超卖），所以库存 0 不算售罄 */
+  return 1;
+}
+function stateText(p) { var s = stateOf(p); return s === 1 ? "售卖中" : s === 2 ? "已下架" : "已售罄"; }
+function stateCls(p) { var s = stateOf(p); return s === 1 ? "b-sale" : s === 2 ? "b-off" : "b-out"; }
+function hit(p, kw) {
+  var k = norm(kw); if (!k) return true;
+  var f = [nameOf(p), p.id, upcOf(p), codeOf(p), p.tagName || ""];
+  for (var i = 0; i < f.length; i++) {
+    var v = norm(f[i]); if (!v) continue;
+    if (v.indexOf(k) >= 0) return true;
+    if (v.length > k.length && v.slice(-k.length) === k) return true;
+  }
+  return false;
+}
+function matchFilter(p, kwId, stId, tagId, realId) {
+  var kw = ($(kwId).value || "").trim();
+  var st = $(stId).value, tg = $(tagId).value;
+  if (!hit(p, kw)) return false;
+  if (tg !== "0" && String(p.tagId || "") !== String(tg)) return false;
+  if (st !== "0" && String(stateOf(p)) !== String(st)) return false;
+  if (realId) {
+    var rf = $(realId) ? $(realId).value : "0";
+    if (rf && rf !== "0") {
+      var rn = realGet(p);
+      if (rf === "u") { if (rn != null) return false; }
+      else if (rf === "low") { if (rn == null || rn > 5) return false; }
+      else if (rf === "zero") { if (rn == null || rn !== 0) return false; }
+    }
+  }
+  return true;
+}
+
+/* ---------- 拉商品 + 分类 ---------- */
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+async function listSafe(page, size) {
+  var sz = size || 30, err = null;
+  for (var t = 0; t < 2; t++) {
+    try { return await api("list", [CFG.poi, page, sz, "", 0, 0]); }
+    catch (e) { err = e; await sleep(500); }
+  }
+  throw err;
+}
+function showFatal(title, msg) {
+  $("cnt").textContent = "";
+  $("ul").innerHTML = '<div class="card"><h3 style="color:#b42318">' + esc(title) + '</h3>' +
+    '<div class="mt" style="color:#b42318;word-break:break-all">' + esc(msg) + '</div>' +
+    '<div class="row" style="margin-top:10px">' +
+    '<button class="btn" style="margin:0" onclick="callNative(\'reconnect\',\'\',\'\')">重连后台</button>' +
+    '<button class="btn ghost" style="margin:0" onclick="runDiag()">一键自检</button></div></div>';
+}
+async function loadProducts(force) {
+  if (BUSY) return toast("先等这次跑完");
+  if (!CFG.poi) { toast("先去设置里填店铺 ID"); return tab(4); }
+  BUSY = true;
+  $("pgWrap").className = "prog";
+  $("cnt").textContent = "正在拉商品…";
+  $("ul").innerHTML = "";
+  PROD = [];
+  try {
+    var page = 1, seen = {}, total = 0, guard = 0;
+    while (page <= 60 && guard++ < 80) {
+      var r = await listSafe(page, 200);
+      if (!r || !r.list || !r.list.length) break;
+      total = r.total || total;
+      var fresh = 0;
+      r.list.forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; PROD.push(p); fresh++; } });
+      $("pg").style.width = Math.min(100, Math.round(PROD.length * 100 / Math.max(1, total))) + "%";
+      $("cnt").textContent = "已拉 " + PROD.length + " / " + (total || "?") + " 个";
+      if (!fresh) break;
+      if (total && PROD.length >= total) break;
+      page++;
+    }
+    if (!PROD.length) throw new Error("接口通了但一个商品都没返回（total=" + total + "）");
+    setLogin(true);
+    saveProds();
+    var cached = loadUpcCache();
+    $("cnt").textContent = "共 " + PROD.length + " 个商品 · 本地记住条码 " + cached + " 个 · 点一行看详情";
+    if (CFG.lastSpu && !SEL) {
+      var lp = prodById(CFG.lastSpu);
+      if (lp) { SEL = lp; showCur(); }
+    }
+    renderList(); renderBatchList();
+    loadTags();
+    enrichAll();
+  } catch (e) {
+    var m = String(e.message || e);
+    if (/登录|403|过期/.test(m)) { setLogin(false); $("needLogin").className = "hide"; }
+    showBoth();
+    showFatal("拉不到商品", m);
+    toast(m);
+    refreshStatus();
+    // 登录态/连接像是掉了：自动重连一次（只自动试一回，避免死循环）
+    if (!AUTORETRIED && /登录|403|过期|还没连上/.test(m)) {
+      AUTORETRIED = true;
+      callNative("reconnect", "", "");
+      setTimeout(function () { if (!BUSY) loadProducts(true); }, 4000);
+    }
+  }
+  $("pgWrap").className = "prog hide";
+  BUSY = false;
+}
+
+/* ---------- 自动更新：先查第一页抓新品，旧的再后台静默全量补 ---------- */
+var REFBUSY = false, AUTO_MS = 10 * 60 * 1000;
+function hm(t) {
+  var d = new Date(t || Date.now());
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  return p2(d.getHours()) + ":" + p2(d.getMinutes());
+}
+/* 只拉第 1 页（约 1 秒）：本地没有的，直接插到列表最上面 */
+async function quickHead() {
+  if (!CFG.poi || !PROD.length || REFBUSY || BUSY) return 0;
+  try {
+    var r = await api("list", [CFG.poi, 1, 20, "", 0, 0]);
+    var list = (r && r.list) || [];
+    var news = list.filter(function (p) { return !prodById(p.id); });
+    if (!news.length) return 0;
+    PROD = news.concat(PROD);
+    renderList(); renderBatchList();
+    toast("发现 " + news.length + " 个新品，已放到最上面");
+    return news.length;
+  } catch (e) { return 0; }
+}
+/* 后台静默全量：不清列表、不弹进度条，拉完一次性替换 */
+async function silentRefresh() {
+  if (!CFG.poi || BUSY || REFBUSY) return;
+  REFBUSY = true;
+  try {
+    var arr = [], seen = {}, page = 1, total = 0, guard = 0;
+    while (page <= 60 && guard++ < 80) {
+      var r = await api("list", [CFG.poi, page, 200, "", 0, 0]);
+      if (!r || !r.list || !r.list.length) break;
+      total = r.total || total;
+      var fresh = 0;
+      r.list.forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; arr.push(p); fresh++; } });
+      if (!fresh) break;
+      if (total && arr.length >= total) break;
+      page++;
+    }
+    if (!arr.length) { REFBUSY = false; return; }
+    /* 安全阀：拉到的数量明显少于后台总数（网络半路断了），就别用它盖掉好好的旧库 */
+    if (total && arr.length < Math.floor(total * 0.9)) { REFBUSY = false; return; }
+    PROD = arr;
+    saveProds();
+    /* 正在看的那个商品，指到新对象上，别拿着旧的 */
+    if (SEL) { var np = prodById(SEL.id); if (np) { SEL = np; if (CUR && String(CUR.id) === String(np.id)) CUR = np; showCur(); } }
+    if (CFG.lastSpu && !SEL) { var lp = prodById(CFG.lastSpu); if (lp) { SEL = lp; showCur(); } }
+    var cached = loadUpcCache();
+    $("cnt").textContent = "共 " + PROD.length + " 个商品 · " + hm(CACHE_T) + " 自动更新 · 本地记住条码 " + cached + " 个";
+    renderList(); renderBatchList();
+    toast("商品库已自动更新（" + PROD.length + " 个）");
+    enrichAll();
+  } catch (e) { /* 静默失败不打扰，下次切回再试 */ }
+  REFBUSY = false;
+}
+/* 启动 / 切回前台时调用：先秒查新品；距上次更新超 10 分钟才全量补 */
+function autoCheck() {
+  if (!CFG.poi) return;
+  quickHead();
+  if (!CACHE_T || (Date.now() - CACHE_T) > AUTO_MS) setTimeout(function () { silentRefresh(); }, 1200);
+}
+window.__resume = function () {
+  try { refreshStatus(); } catch (e) { }
+  autoCheck();
+};
+
+/* ---------- 连接状态 / 自检 ---------- */
+function refreshStatus() {
+  var s = callNative("status", "", "");
+  var box = $("bStat"); if (!box) return;
+  if (!s) { box.textContent = "后台连接：不在 App 里（浏览器预览）"; return; }
+  var o = {}; try { o = JSON.parse(s); } catch (e) { }
+  var txt, col;
+  if (o.ready && o.login) { txt = "后台连接：已就绪 · 登录有效"; col = "#6b7280"; }
+  else if (!o.ready) {
+    txt = "后台连接：正在连商家后台…";
+    if (o.url) txt += "（" + (o.url.indexOf("login") >= 0 ? "需要登录，点「重连后台」" : o.url.replace(/^https?:\/\//, "").slice(0, 24)) + "）";
+    col = "#b45309";
+  } else {
+    txt = "后台连接：已连上，正在验证登录…";
+    col = "#b45309";
+  }
+  box.textContent = txt;
+  box.style.color = col;
+}
+function runDiag() {
+  $("diagT").textContent = "正在自检…";
+  $("diagBox").value = "";
+  callNative("diag", "", "");
+  setTimeout(refreshStatus, 1200);
+}
+window.__diag = function (t) {
+  $("diagBox").value = t;
+  $("diagT").textContent = "自检完成，把这行复制发我即可";
+};
+function copyDiag() {
+  var t = ($("diagBox").value || "").trim();
+  if (!t) return toast("先点「一键自检」");
+  var s = callNative("copyText", t, "");
+  toast(s ? "已复制，发我即可" : "复制失败，长按选择复制");
+}
+
+async function loadTags() {
+  try {
+    var t = await api("tags", [CFG.poi]);
+    TAGS = t || [];
+    fillTagSelect($("tagSel")); fillTagSelect($("tagSel2"));
+    renderList(); renderBatchList();
+  } catch (e) { }
+}
+function fillTagSelect(sel) {
+  if (!sel) return;
+  var cur = sel.value || "0";
+  var h = '<option value="0">全部分类</option>';
+  TAGS.forEach(function (t) {
+    h += '<option value="' + esc(t.tagId || t.id) + '">' + esc((t.tagName || t.name || "") +
+      (t.productCount != null ? "（" + t.productCount + "）" : "")) + '</option>';
+    (t.subTags || []).forEach(function (s) {
+      h += '<option value="' + esc(s.tagId || s.id) + '">&nbsp;&nbsp;└ ' + esc(s.tagName || s.name || "") + '</option>';
+    });
+  });
+  sel.innerHTML = h;
+  sel.value = cur;
+}
+
+function prodById(id) { for (var i = 0; i < PROD.length; i++) if (PROD[i].id === id) return PROD[i]; return null; }
+
+/* 套框页：直接输 UPC / 名字 / SPU 选商品 */
+function qPick() {
+  var kw = $("p3q").value.trim(), box = $("p3hits");
+  if (!kw) { box.innerHTML = ""; return; }
+  var hits = [], k = norm(kw);
+  for (var i = 0; i < PROD.length && hits.length < 15; i++) {
+    var p = PROD[i];
+    var u = norm(upcOf(p)), nm = norm(nameOf(p)), id = String(p.id), cd = norm(codeOf(p));
+    var score = (u === k ? 100 : u.indexOf(k) === 0 ? 80 : u.indexOf(k) > 0 ? 60 : 0) +
+      (id === k ? 90 : id.indexOf(k) === 0 ? 50 : 0) +
+      (cd && cd === k ? 70 : 0) +
+      (nm.indexOf(k) >= 0 ? 30 : 0);
+    if (score > 0) hits.push({ p: p, s: score });
+  }
+  hits.sort(function (a, b) { return b.s - a.s; });
+  if (!hits.length) { box.innerHTML = '<div class="mt">没找到「' + esc(kw) + '」——先在「商品」页刷新一次商品库</div>'; return; }
+  box.innerHTML = hits.map(function (h) {
+    var p = h.p;
+    return '<div onclick="pickP3(\'' + p.id + '\')" style="padding:10px 2px;border-bottom:1px solid #f0f0f0;font-size:14px">' +
+      esc(nameOf(p)) + '<div class="mt">' + esc(upcOf(p) || "无 UPC") + ' · SPU ' + esc(p.id) + ' · ' + esc(priceOf(p)) + '</div></div>';
+  }).join("");
+}
+function pickP3(id) {
+  var p = prodById(id); if (!p) return;
+  SEL = p; setCfg("lastSpu", p.id); showCur();
+  $("p3q").value = ""; $("p3hits").innerHTML = "";
+  if ($("goBtn")) $("goBtn").disabled = !PICKED.length;
+  toast("已选中：" + nameOf(p));
+}
+
+/* ---------- 商品列表 ---------- */
+function realGet(p) {
+  try {
+    var v = REAL[(CFG.poi || "x") + "|" + p.id];
+    return (v == null || v === "") ? null : parseInt(v, 10);
+  } catch (e) { return null; }
+}
+function realLine(p) {
+  var n = realGet(p);
+  if (n == null) return '<div class="rl none">实库 -</div>';
+  var cls = n <= 0 ? "zero" : (n <= 5 ? "low" : "ok");
+  return '<div class="rl ' + cls + '">实库 <b>' + n + '</b></div>';
+}
+function cardHtml(p, mode) {
+  var pic = p.picture ? p.picture.split(",")[0] : "";
+  var u = upcOf(p), c = codeOf(p);
+  var checked = BATCHSET[p.id] ? " on" : "";
+  var right = '<div class="r"><div class="price">' + (priceOf(p) || "-") + '</div>' +
+    '<div class="mt" style="margin:2px 0 0">库存 ' + stockOf(p) + '</div>' +
+    realLine(p) +
+    '<div class="badge ' + stateCls(p) + '">' + stateText(p) + '</div></div>';
+  var ops = mode === "batch"
+    ? '<div class="ops"><button class="mini' + (BATCHSET[p.id] ? " pk" : "") + '" onclick="event.stopPropagation();togglePick(\'' + p.id + '\')">' + (BATCHSET[p.id] ? "已选" : "选它") + '</button></div>'
+    : '<div class="ops"><button class="mini pdd" onclick="event.stopPropagation();toPdd(\'' + p.id + '\')">拼多多</button>' +
+      '<button class="mini pk" onclick="event.stopPropagation();identProd(\'' + p.id + '\')">识图</button></div>';
+  var upcRow = u
+    ? '<div class="m">UPC ' + esc(u) + '<span class="cp" onclick="event.stopPropagation();copyVal(\'' + esc(u) + '\',\'UPC 已复制\')">复制UPC</span></div>'
+    : '<div class="m">无 UPC</div>';
+  var codeRow = c
+    ? '<div class="m">码 ' + esc(c) + '<span class="cp" onclick="event.stopPropagation();copyVal(\'' + esc(c) + '\',\'店内码已复制\')">复制</span></div>'
+    : '';
+  return '<div class="pcard' + checked + '" onclick="' + (mode === "batch" ? "togglePick('" + p.id + "')" : "openDetail('" + p.id + "')") + '">' +
+    (pic ? '<img class="th" src="' + imgU(pic) + '">' : '<div class="th"></div>') +
+    '<div class="i"><div class="t">' + esc(nameOf(p)) +
+    '<span class="cp" onclick="event.stopPropagation();copyName(\'' + p.id + '\')">复制名</span></div>' +
+    upcRow + codeRow +
+    (p.tagName ? '<div class="m">' + esc(p.tagName) + '</div>' : '') + '</div>' + right + ops + '</div>';
+}
+
+function renderList() {
+  var arr = PROD.filter(function (p) { return matchFilter(p, "kw", "stSel", "tagSel", "realSel"); });
+  var shown = arr.slice(0, LIST_LIMIT);
+  var more = arr.length > shown.length
+    ? '<button class="btn ghost" onclick="moreList()">再显示 400 个（还剩 ' + (arr.length - shown.length) + ' 个，或用搜索缩小）</button>' : "";
+  $("ul").innerHTML = (shown.map(function (p) { return cardHtml(p, "one"); }).join("") ||
+    '<div class="card"><div class="mt">没有匹配的商品</div></div>') + more;
+  if (PROD.length) $("cnt").textContent = "共 " + PROD.length + " 个 · 当前筛出 " + arr.length + " 个 · 点一行看详情";
+}
+function moreList() { LIST_LIMIT += 400; renderList(); }
+
+/* ---------- 批量列表 ---------- */
+function renderBatchList() {
+  var arr = PROD.filter(function (p) { return matchFilter(p, "kw2", "stSel2", "tagSel2", "realSel2"); });
+  var shown = arr.slice(0, LIST_LIMIT);
+  var more = arr.length > shown.length
+    ? '<button class="btn ghost" onclick="moreList();renderBatchList()">再显示 400 个（还剩 ' + (arr.length - shown.length) + ' 个）</button>' : "";
+  $("bul").innerHTML = (shown.map(function (p) { return cardHtml(p, "batch"); }).join("") ||
+    '<div class="mt">没有匹配的商品</div>') + more;
+  var n = selectedIds().length;
+  $("bCnt").textContent = "已选 " + n + " 个" + (arr.length ? "（当前筛出 " + arr.length + " 个）" : "");
+}
+function togglePick(id) {
+  if (BATCHSET[id]) delete BATCHSET[id]; else BATCHSET[id] = 1;
+  syncBulkQueue();
+  renderBatchList(); renderList();
+}
+/* 勾选的商品变了：把不在勾选里的组丢掉，避免拿旧分组传错商品 */
+function syncBulkQueue() {
+  var ids = selectedIds();
+  if (!BULKQ.length) return;
+  var keep = {}, changed = false;
+  ids.forEach(function (k) { keep[k] = 1; });
+  BULKQ.forEach(function (k) { if (!keep[k]) changed = true; });
+  if (changed) {
+    BULKQ = ids.slice();
+    var g2 = {};
+    BULKQ.forEach(function (k) { if (BULKGRP[k]) g2[k] = BULKGRP[k]; });
+    BULKGRP = g2;
+    if (BULKQI >= BULKQ.length) BULKQI = Math.max(0, BULKQ.length - 1);
+    renderBulkGroups();
+  }
+}
+function batchAll() {
+  PROD.filter(function (p) { return matchFilter(p, "kw2", "stSel2", "tagSel2"); })
+    .forEach(function (p) { BATCHSET[p.id] = 1; });
+  syncBulkQueue(); renderBatchList();
+}
+function batchNone() { BATCHSET = {}; syncBulkQueue(); renderBatchList(); }
+function selectedIds() {
+  var out = [];
+  PROD.forEach(function (p) { if (BATCHSET[p.id]) out.push(p.id); });
+  return out;
+}
+
+/* ---------- 条码补全 ---------- */
+function loadUpcCache() {
+  try {
+    var all = JSON.parse(localStorage.getItem("mtgj_upc") || "{}");
+    var m = all[CFG.poi] || {};
+    var n = 0;
+    PROD.forEach(function (p) {
+      var v = m[p.id];
+      if (v) { p._upc = v.u || ""; p._code = v.c || ""; if (v.u) n++; }
+    });
+    return n;
+  } catch (e) { return 0; }
+}
+function saveUpcCache() {
+  try {
+    var all = JSON.parse(localStorage.getItem("mtgj_upc") || "{}");
+    var m = {};
+    PROD.forEach(function (p) { if (p._upc || p._code) m[p.id] = { u: p._upc || "", c: p._code || "" }; });
+    all[CFG.poi] = m;
+    localStorage.setItem("mtgj_upc", JSON.stringify(all));
+  } catch (e) { }
+}
+async function enrichAll() {
+  if (ENRICHING) return;
+  /* 列表里本来就带 upcCode，只有真的没有的才去拉详情；否则 2372 个商品会拉到手软 */
+  var todo = PROD.filter(function (p) { return !upcOf(p); });
+  if (!todo.length) { $("cnt").textContent = "共 " + PROD.length + " 个商品 · 条码齐全 · 点一行看详情"; return; }
+  if (todo.length > 300) todo = todo.slice(0, 300);
+  ENRICHING = true;
+  var i = 0, got = 0;
+  var worker = async function () {
+    while (i < todo.length) {
+      var p = todo[i++];
+      try {
+        var d = await api("detail", [p.id, CFG.poi]);
+        var s = (d.skus || [])[0] || {};
+        p._upc = String(s.upcCode || s.upc || "");
+        p._code = String(s.shelfNum || s.skuCode || p._code || "");
+        if (p._upc) got++;
+      } catch (e) { }
+      if (i % 5 === 0) {
+        $("cnt").textContent = "补条码 " + i + "/" + todo.length + "（补到 " + got + " 个）";
+      }
+    }
+  };
+  var ws = [];
+  for (var k = 0; k < 3; k++) ws.push(worker());
+  await Promise.all(ws);
+  saveUpcCache();
+  ENRICHING = false;
+  renderList(); renderBatchList();
+  $("cnt").textContent = "共 " + PROD.length + " 个商品 · 有 UPC 的 " +
+    PROD.filter(function (p) { return !!upcOf(p); }).length + " 个 · 点一行看详情";
+}
+
+/* ---------- 导出 ---------- */
+function csvCell(v) {
+  var s = String(v == null ? "" : v);
+  if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function csvText() {
+  var rows = [["UPC", "店内码/货号", "商品名", "分类", "售价", "美团库存", "实际库存", "状态", "主图数"]];
+  PROD.forEach(function (p) {
+    var s = skuOf(p);
+    var pics = (p.picture || "").split(",").filter(function (x) { return x; }).length;
+    var rn = realGet(p);
+    rows.push([upcOf(p), codeOf(p), nameOf(p), p.tagName || "",
+      (s.price == null ? "" : s.price), (s.stock == null ? "" : s.stock),
+      (rn == null ? "" : rn), stateText(p), pics]);
+  });
+  return "\ufeff" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+}
+function exportCsv() {
+  if (!PROD.length) return toast("先点「刷新商品库」");
+  var text = csvText();
+  var path = callNative("saveCsv", "美团商品清单_" + (CFG.poi || "") + ".csv", text);
+  if (path) { $("expT").textContent = "已导出 " + PROD.length + " 行，已弹出分享（可发到自己微信/电脑）"; toast("清单已导出"); }
+  else { $("expT").textContent = "导出失败"; toast("导出失败"); }
+  return path;
+}
+function exportCsvDownload() {
+  if (!PROD.length) return toast("先点「刷新商品库」");
+  var path = callNative("saveCsvDownload", "美团商品清单_" + (CFG.poi || "") + ".csv", csvText());
+  if (path) { $("expT").textContent = "已存到手机：" + path; toast("已存到手机下载目录"); }
+  else toast("保存失败");
+}
+
+/* ---------- 商品详情 ---------- */
+function showCur() {
+  $("curName").textContent = SEL ? nameOf(SEL) : "还没选商品 —— 先去「商品」点一个";
+  $("curMeta").textContent = SEL ? ("SPU " + SEL.id + (upcOf(SEL) ? " · UPC " + upcOf(SEL) : "") +
+    (codeOf(SEL) ? " · 码 " + codeOf(SEL) : "")) : "";
+}
+
+async function openDetail(id) {
+  var p = prodById(id); if (!p) return;
+  CUR = p; SEL = p; CFG.lastSpu = id; setCfg("lastSpu", id); showCur();
+  $("sheet").className = "sheet on";
+  $("dTitle").textContent = nameOf(p);
+  $("dMsg").textContent = "正在读详情…";
+  $("dReal").value = realGet(p) == null ? "" : realGet(p);
+  try {
+    var d = await api("detail", [id, CFG.poi]);
+    DETAIL = d;
+    var s = (d.skus || [])[0] || {};
+    $("dName").value = d.spTitle || d.name || nameOf(p);
+    $("dSub").value = d.productNameSupplement || "";
+    $("dPrice").value = (s.price == null ? "" : s.price);
+    $("dStock").value = (s.stock == null ? "" : s.stock);
+    $("dUpc").value = s.upcCode || s.upc || "";
+    $("dCode").value = s.shelfNum || "";
+    var cat = d.category || {};
+    $("dCat").textContent = cat.categoryNamePath || cat.categoryName || p.tagName || "-";
+    $("dSellBtn").textContent = Number(d.sellStatus) === 1 ? "上架" : "下架";
+    $("dMsg").textContent = "";
+    PICS.mains = (d.picture || "").split(",").filter(function (x) { return x; });
+    PICS.details = (d.picContent || "").split(",").filter(function (x) { return x; });
+    renderPics();
+    if (PICS.mains.length > 8) {
+      $("dMsg").textContent = "提醒：这个商品后台现在有 " + PICS.mains.length + " 张主图，超过 8 张上限。建议先删到 8 张以内，再上传 / 拖动排序（不然保存时只留前 8 张）。";
+    }
+    if (!upcOf(p) && s.upcCode) { p._upc = s.upcCode; saveUpcCache(); }
+  } catch (e) {
+    $("dMsg").textContent = "读详情失败：" + String(e.message || e);
+  }
+}
+function closeSheet() { $("sheet").className = "sheet"; }
+
+function renderPics() {
+  var m = PICS.mains.map(function (u, i) {
+    return '<div class="p' + (i === 0 ? " first" : "") + '" data-i="' + i + '"><img src="' + esc(u) + '" onclick="vOpen(\'main\',' + i + ')">' +
+      '<div class="b">' + (i === 0 ? '<button style="border:0;background:#fff">封面</button>' :
+        '<button onclick="setCover(' + i + ')">设封面</button>') +
+      '<button onclick="delMain(' + i + ')">删</button></div></div>';
+  }).join("") || '<div class="empty">还没有主图</div>';
+  $("dMains").innerHTML = m;
+  var d = PICS.details.map(function (u, i) {
+    return '<div class="p" data-i="' + i + '"><img src="' + esc(u) + '" onclick="vOpen(\'detail\',' + i + ')">' +
+      '<div class="b">' + '<button onclick="delDet(' + i + ')">删</button></div></div>';
+  }).join("") || '<div class="empty">还没有详情图</div>';
+  $("dDets").innerHTML = d;
+}
+
+/* ---------- 点图放大看（双指缩放 / 双击放大 / 拖动平移 / 点空白关闭） ---------- */
+var VZ = { on: false, kind: "", i: 0, s: 1, x: 0, y: 0, n: 0, d0: 0, s0: 1, cx: 0, cy: 0, lx: 0, ly: 0, moved: false, lastTap: 0 };
+function vList(kind) { return kind === "main" ? PICS.mains : PICS.details; }
+function vApply() {
+  var im = $("vImg"); if (!im) return;
+  im.style.transform = "translate(" + VZ.x + "px," + VZ.y + "px) scale(" + VZ.s + ")";
+}
+function vOpen(kind, i) {
+  if (DRAG.moved || DRAG.on) return;
+  var arr = vList(kind); if (!arr[i]) return;
+  VZ.on = true; VZ.kind = kind; VZ.i = i; VZ.s = 1; VZ.x = 0; VZ.y = 0;
+  $("vImg").src = arr[i];
+  $("vIdx").textContent = (kind === "main" ? "主图 " : "详情图 ") + (i + 1) + "/" + arr.length;
+  $("viewer").className = "viewer on";
+  vApply();
+}
+function vClose() {
+  VZ.on = false; VZ.s = 1; VZ.x = 0; VZ.y = 0;
+  $("viewer").className = "viewer";
+  $("vImg").src = "";
+}
+function vDist(t) {
+  var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+function vZoom() {
+  if (!VZ.on) return;
+  if (VZ.s > 1) { VZ.s = 1; VZ.x = 0; VZ.y = 0; }
+  else {
+    VZ.s = 2.6;
+    VZ.x = -($("viewer").clientWidth * 0.8) * (VZ.s - 1) / 2;
+    VZ.y = -($("viewer").clientHeight * 0.8) * (VZ.s - 1) / 2;
+  }
+  vApply();
+}
+function vStart(e) {
+  if (!VZ.on) return;
+  VZ.n = e.touches.length;
+  VZ.moved = false;
+  if (VZ.n === 1) {
+    VZ.lx = e.touches[0].clientX; VZ.ly = e.touches[0].clientY;
+  } else if (VZ.n === 2) {
+    VZ.d0 = vDist(e.touches); VZ.s0 = VZ.s;
+    VZ.cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    VZ.cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+  }
+}
+function vMove(e) {
+  if (!VZ.on) return;
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    var d = vDist(e.touches);
+    if (VZ.d0 > 0) {
+      var s = VZ.s0 * (d / VZ.d0);
+      VZ.s = Math.max(1, Math.min(6, s));
+      if (VZ.s <= 1.02) { VZ.s = 1; VZ.x = 0; VZ.y = 0; }
+      vApply();
+    }
+    VZ.moved = true;
+    return;
+  }
+  if (e.touches.length === 1) {
+    var t = e.touches[0];
+    var dx = t.clientX - VZ.lx, dy = t.clientY - VZ.ly;
+    if (Math.abs(dx) + Math.abs(dy) > 6) VZ.moved = true;
+    if (VZ.s > 1) { VZ.x += dx; VZ.y += dy; vApply(); }
+    VZ.lx = t.clientX; VZ.ly = t.clientY;
+  }
+}
+function vEnd(e) {
+  if (!VZ.on) return;
+  if (e.touches.length >= 1) return;
+  if (VZ.moved) return;
+  var now = Date.now();
+  if (VZ.n === 1) {
+    if (now - VZ.lastTap < 300) {          /* 双击：放大 / 还原 */
+      VZ.lastTap = 0;
+      if (VZ.s > 1) { VZ.s = 1; VZ.x = 0; VZ.y = 0; }
+      else {
+        VZ.s = 2.6;
+        VZ.x = -($("viewer").clientWidth * 0.8) * (VZ.s - 1) / 2;
+        VZ.y = -($("viewer").clientHeight * 0.8) * (VZ.s - 1) / 2;
+      }
+      vApply();
+      return;
+    }
+    VZ.lastTap = now;
+    /* 单击：没放大就关掉（看图时点一下退出） */
+    if (VZ.s <= 1.02) setTimeout(function () { if (Date.now() - VZ.lastTap >= 280 && VZ.s <= 1.02) vClose(); }, 300);
+  }
+}
+
+/* ---------- 拖动排序：按着照片直接左右拖（不用长按、不用找手柄） ---------- */
+var DRAG = { on: false, pending: false, kind: "", timer: 0, saveT: 0, sx: 0, sy: 0, lx: 0, cur: -1, moved: false };
+function picHit(px, py, box) {
+  var el = document.elementFromPoint(px, py);
+  while (el && el !== document.body) {
+    if (el.getAttribute && el.getAttribute("data-i") != null && box.contains(el)) return el;
+    el = el.parentNode;
+  }
+  return null;
+}
+/* 拖动时只挪节点、不重建整个列表：手指按着的那张图不会被替换掉（一替换触摸就被系统 cancel，拖一下就只挪一格） */
+function movePicNode(kind, from, to) {
+  var box = $(kind === "main" ? "dMains" : "dDets");
+  if (!box) return;
+  function pics() {
+    var a = [];
+    for (var i = 0; i < box.children.length; i++) {
+      var n = box.children[i];
+      if (n.classList && n.classList.contains("p")) a.push(n);
+    }
+    return a;
+  }
+  var ns = pics();
+  if (ns.length < 2) return;
+  var node = ns[from], ref = ns[to];
+  if (!node || !ref) return;
+  if (to > from) box.insertBefore(node, ref.nextSibling);
+  else box.insertBefore(node, ref);
+  ns = pics();
+  for (var j = 0; j < ns.length; j++) {
+    ns[j].setAttribute("data-i", j);
+    if (kind === "main") ns[j].classList.toggle("first", j === 0);
+    var b = ns[j].querySelector(".b");
+    if (!b) continue;
+    if (kind === "main") b.innerHTML = (j === 0 ? '<button style="border:0;background:#fff">封面</button>' : '<button onclick="setCover(' + j + ')">设封面</button>') + '<button onclick="delMain(' + j + ')">删</button>';
+    else b.innerHTML = '<button onclick="delDet(' + j + ')">删</button>';
+  }
+}
+function picTouchStart(e) {
+  if (e.touches.length !== 1) return;
+  var box = e.currentTarget, t = e.touches[0];
+  var el = picHit(t.clientX, t.clientY, box);
+  if (!el) return;
+  /* 按在「设封面/删」小按钮上：不参与拖动，也不当点图放大 */
+  var tn = e.target;
+  if (tn && tn.tagName === "BUTTON") { DRAG.cur = -1; DRAG.st = 0; DRAG.pending = false; return; }
+  DRAG.kind = box.id === "dMains" ? "main" : "detail";
+  DRAG.sx = t.clientX; DRAG.sy = t.clientY; DRAG.lx = t.clientX;
+  DRAG.cur = parseInt(el.getAttribute("data-i"), 10); DRAG.moved = false;
+  DRAG.st = Date.now();
+  DRAG.on = false; DRAG.pending = true;
+  clearTimeout(DRAG.timer); clearTimeout(DRAG.saveT);
+}
+function picTouchMove(e) {
+  if (e.touches.length !== 1) return;
+  var t = e.touches[0];
+  if (!DRAG.on) {
+    if (!DRAG.pending) return;
+    var dx = t.clientX - DRAG.sx, dy = t.clientY - DRAG.sy;
+    /* 手指先横向走过 8px 才算拖动；竖着滑是滚动页面，不抢 */
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      DRAG.on = true; DRAG.pending = false; DRAG.lx = DRAG.sx;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (e2) { }
+      var dn = box.querySelector('.p[data-i="' + DRAG.cur + '"]');
+      if (dn) dn.classList.add("drag");
+      toast("左右拖到目标位置，松手自动保存");
+    } else if (Math.abs(dy) > 8) { DRAG.pending = false; return; }
+    else return;
+  }
+  e.preventDefault();
+  var box = $(DRAG.kind === "main" ? "dMains" : "dDets");
+  var arr = DRAG.kind === "main" ? PICS.mains : PICS.details;
+  var from = DRAG.lx, to = t.clientX, step = to >= from ? 12 : -12, target = -1;
+  for (var x = from; ; x += step) {
+    if ((step > 0 && x > to) || (step < 0 && x < to)) break;
+    var el = picHit(x, t.clientY, box);
+    if (!el) continue;
+    var idx = parseInt(el.getAttribute("data-i"), 10);
+    if (!isNaN(idx)) target = idx;
+  }
+  /* 手指停在哪张上，就把它挪到那个位置（拖多远一次到位） */
+  if (target >= 0 && target !== DRAG.cur) {
+    var item = arr.splice(DRAG.cur, 1)[0];
+    arr.splice(target, 0, item);
+    var fromI = DRAG.cur; DRAG.cur = target; DRAG.moved = true;
+    movePicNode(DRAG.kind, fromI, target);
+  }
+  DRAG.lx = t.clientX;
+  clearTimeout(DRAG.saveT);
+  DRAG.saveT = setTimeout(function () { picTouchEnd(); }, 900);
+}
+function picTouchEnd() {
+  clearTimeout(DRAG.timer); clearTimeout(DRAG.saveT);
+  DRAG.pending = false;
+  var dn = document.querySelectorAll(".pics .p.drag");
+  for (var i = 0; i < dn.length; i++) dn[i].classList.remove("drag");
+  var tapped = (!DRAG.on && !DRAG.moved && DRAG.cur >= 0 && DRAG.st && (Date.now() - DRAG.st) < 420);
+  var kd = DRAG.kind, kc = DRAG.cur;
+  if (!DRAG.on) { DRAG.cur = -1; if (tapped) vOpen(kd, kc); return; }
+  DRAG.on = false;
+  if (!DRAG.moved) return;
+  saveOrder(DRAG.kind);
+}
+async function saveOrder(kind) {
+  if (!CUR) return;
+  $("dMsg").textContent = "正在保存顺序…";
+  try {
+    var arr = kind === "main" ? PICS.mains : PICS.details;
+    if (kind === "main") await api("setMainOrder", [CUR.id, CFG.poi, arr]);
+    else await api("setDetailOrder", [CUR.id, CFG.poi, arr]);
+    if (kind === "main") { CUR.picture = arr.join(","); IMG_V++; renderList(); renderBatchList(); }
+    $("dMsg").textContent = "顺序已保存";
+    toast("顺序已保存");
+  } catch (e) {
+    $("dMsg").textContent = "顺序保存失败：" + String(e.message || e);
+    toast(String(e.message || e));
+    try { await openDetail(CUR.id); } catch (e2) { }
+  }
+}
+
+/* 改完图，去后台把这一条重新读一遍，商品页那张缩略图跟着换 */
+async function refreshPic(id, which) {
+  try {
+    var d = await api("detail", [id, CFG.poi]);
+    var p = prodById(id);
+    if (DETAIL && CUR && CUR.id === id) DETAIL = d;
+    if (p) {
+      if (which !== "detail") p.picture = d.picture || "";
+      if (which !== "main") p.picContent = d.picContent || "";
+    }
+    if (CUR && String(CUR.id) === String(id)) {
+      if (which !== "detail") PICS.mains = (d.picture || "").split(",").filter(function (x) { return x; });
+      if (which !== "main") PICS.details = (d.picContent || "").split(",").filter(function (x) { return x; });
+      renderPics();
+      if (CUR.picture !== undefined && which !== "detail") CUR.picture = PICS.mains.join(",");
+    }
+  } catch (e) { }
+  IMG_V++;
+  renderList(); renderBatchList();
+}
+
+async function saveFields() {
+  if (!CUR) return;
+  var f = {
+    name: $("dName").value.trim(), sub: $("dSub").value.trim(),
+    price: $("dPrice").value.trim(), stock: $("dStock").value.trim(),
+    upc: $("dUpc").value.trim(), code: $("dCode").value.trim()
+  };
+  if (!f.name) return toast("名称不能空");
+  $("dMsg").textContent = "正在保存…";
+  try {
+    var r = await api("writeFields", [CUR.id, CFG.poi, f]);
+    var done = (r && r.done) || [];
+    $("dMsg").textContent = done.length ? ("已保存并生效：" + done.join("、")) : "没有改动";
+    toast(done.length ? "已保存：" + done.join("、") : "没有改动");
+    if (f.price) { var s = skuOf(CUR); s.price = parseFloat(f.price); }
+    if (f.stock) { var s2 = skuOf(CUR); s2.stock = parseInt(f.stock, 10); }
+    CUR.spTitle = f.name; CUR.name = f.name;
+    if (f.upc) CUR._upc = f.upc;
+    if (f.code) CUR._code = f.code;
+    saveUpcCache(); renderList(); renderBatchList();
+    $("dTitle").textContent = f.name; showCur();
+  } catch (e) {
+    $("dMsg").textContent = "保存失败：" + String(e.message || e);
+    toast(String(e.message || e));
+  }
+}
+
+async function toggleSell() {
+  if (!CUR) return;
+  var on = Number(DETAIL && DETAIL.sellStatus) === 1;   // 当前下架 → 上架
+  $("dSellBtn").disabled = true;
+  try {
+    await api("setSell", [CUR.id, CFG.poi, on]);
+    DETAIL.sellStatus = on ? 0 : 1;
+    CUR.sellStatus = on ? 0 : 1;
+    $("dSellBtn").textContent = on ? "下架" : "上架";
+    toast(on ? "已上架" : "已下架");
+    renderList(); renderBatchList();
+  } catch (e) { toast(String(e.message || e)); }
+  $("dSellBtn").disabled = false;
+}
+
+async function setCover(i) {
+  if (!CUR) return;
+  try {
+    var arr = await api("moveMainFirst", [CUR.id, CFG.poi, i]);
+    PICS.mains = arr || PICS.mains; renderPics(); toast("已设成封面");
+    await refreshPic(CUR.id);
+  } catch (e) { toast(String(e.message || e)); }
+}
+async function delMain(i) {
+  if (!CUR) return;
+  if (!confirm("删掉这张主图？")) return;
+  try {
+    var arr = await api("delMain", [CUR.id, CFG.poi, i]);
+    PICS.mains = arr || PICS.mains; renderPics(); toast("已删除");
+    await refreshPic(CUR.id);
+  } catch (e) { toast(String(e.message || e)); }
+}
+async function delDet(i) {
+  if (!CUR) return;
+  if (!confirm("删掉这张详情图？")) return;
+  try {
+    var arr = await api("delDetail", [CUR.id, CFG.poi, i]);
+    PICS.details = arr || PICS.details; renderPics(); toast("已删除");
+    await refreshPic(CUR.id, "detail");
+  } catch (e) { toast(String(e.message || e)); }
+}
+
+/* ---------- 选图（统一入口） ---------- */
+function pickFor(kind) { PICKFOR = kind; $("fi").value = ""; $("fi").click(); }
+$("fi").addEventListener("change", async function (e) {
+  var fs = Array.prototype.slice.call(e.target.files || []);
+  if (!fs.length) return;
+  var kind = PICKFOR || "single";
+  if (kind === "main" || kind === "mainraw" || kind === "detail") return await uploadToPics(kind, fs);
+  if (kind === "bulk") {
+    toast("批量配图请用「开始配图」：相册里逐个商品选，才能分清哪组图给哪个商品");
+    return;
+  }
+  // 套框页：追加
+  var lim = CFG.batch === "1" ? 60 : 40;
+  var have = {}, skip = 0;
+  PICKED.forEach(function (o) { have[(o.name || "") + "|" + (o.file ? o.file.size : 0)] = 1; });
+  fs.forEach(function (f) {
+    var k = (f.name || "") + "|" + (f.size || 0);
+    if (have[k]) return;
+    have[k] = 1;
+    if (PICKED.length >= lim) { skip++; return; }
+    PICKED.push({ file: f, name: f.name, url: URL.createObjectURL(f), out: null, data: null });
+  });
+  if (skip) toast("最多 " + lim + " 张，多的没加");
+  renderGrid(); afterPick();
+});
+
+/* ---------- 最近照片（应用内多选：少走系统选择器，快） ---------- */
+var PH = [], PHSEL = {}, PHTARGET = "single", PH_LIMIT = 60, PHSORT = "asc", PHDRAG = false;
+var PHRANGE = false, PHANCHOR = "", PHSEQ = 0;   // 范围选 + 选图顺序号
+function openPh(kind) {
+  PHTARGET = kind || PICKFOR || "single";
+  if (PHTARGET === "bulk") {
+    if (!BULKMODE) {
+      var ids0 = selectedIds();
+      if (!ids0.length) return toast("先在上面勾商品：勾几个，就按顺序配几组图");
+      if (BULKQ.join(",") !== ids0.join(",")) { BULKQ = ids0.slice(); BULKGRP = {}; }
+      BULKQI = 0;
+      for (var q0 = 0; q0 < BULKQ.length; q0++) {
+        if (!(BULKGRP[BULKQ[q0]] && BULKGRP[BULKQ[q0]].length)) { BULKQI = q0; break; }
+      }
+      BULKMODE = true;
+    }
+  } else BULKMODE = false;
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  PH_LIMIT = 60;
+  $("phSheet").className = "sheet on";
+  var t = PHTARGET === "main" ? "最近照片 → 加主图（套框）" : PHTARGET === "mainraw" ? "最近照片 → 加主图（不套框）"
+    : PHTARGET === "detail" ? "最近照片 → 加详情图"
+    : PHTARGET === "bulk" ? "配图" : "最近照片 → 套框";
+  $("phT").textContent = t;
+  $("phBulk").className = BULKMODE ? "" : "hide";
+  phSortLabel();
+  var rb = $("phRangeBtn"); if (rb) rb.textContent = "范围选：" + (PHRANGE ? "开" : "关");
+  var db = $("phDragBtn"); if (db) db.textContent = "连选：" + (PHDRAG ? "开" : "关");
+  loadPh();
+  if (BULKMODE) {
+    var g0 = BULKGRP[BULKQ[BULKQI]];
+    if (g0 && g0.length) {
+      g0.forEach(function (it) { if (phById(it.id)) PHSEL[String(it.id)] = ++PHSEQ; });
+      renderPh();
+    }
+    refreshBulkHead();
+  }
+}
+function closePh() { $("phSheet").className = "sheet"; }
+window.__phPerm = function (ok) { if (ok && $("phSheet").className.indexOf("on") >= 0) loadPh(); };
+function phSortLabel() {
+  var b = $("phSortBtn"); if (b) b.textContent = PHSORT === "asc" ? "顺序：保存时间 ↑" : "顺序：最新在前 ↓";
+}
+function phSort() {
+  PHSORT = PHSORT === "asc" ? "desc" : "asc";
+  PH_LIMIT = 60; phSortLabel(); loadPh();
+  toast(PHSORT === "asc" ? "按保存时间排（跟拼多多存图顺序一致）" : "最新的排最前");
+}
+function loadPh() {
+  $("phTip").textContent = "正在读相册…";
+  $("phGrid").innerHTML = "";
+  var o = {};
+  try { o = JSON.parse(callNative("phList", String(PH_LIMIT), PHSORT) || "{}"); } catch (e) { o = {}; }
+  if (o.perm === 1) {
+    $("phTip").textContent = "要「读取照片」权限：弹窗点允许，允许后这里会自动出来（不给也能用下面的系统选择器）";
+    var n0 = (window.__phTry = (window.__phTry || 0) + 1);
+    if (n0 <= 3) setTimeout(function () { if ($("phSheet").className.indexOf("on") >= 0) loadPh(); }, 1600);
+    return;
+  }
+  window.__phTry = 0;
+  PH = o.items || [];
+  if (!PH.length) { $("phTip").textContent = "没读到照片。先去拼多多把图长按保存，再来点「刷新」"; return; }
+  $("phTip").textContent = (PHSORT === "asc" ? "旧→新，跟一键存图顺序一致" : "最新在前") +
+    (PHRANGE ? " · 范围选：先点第 1 张，再点最后一张，中间全选；顺序按你点的方向（先点的就是第 1 张）" : " · 点一下单选；选中的角上是第几张（1 就是封面）");
+  renderPh();
+  /* 旧→新时自动停在最新那几张（刚存进来的就在最下面），不用再翻 60 张 */
+  if (PHSORT === "asc") setTimeout(function () {
+    try { var s = $("phSheet"); s.scrollTop = s.scrollHeight; } catch (e) { }
+  }, 30);
+}
+function phReload() { loadPh(); }
+/* 连选模式：开着的时候手指滑过就选，不用先长按（老手长按也行） */
+function phDrag() {
+  PHDRAG = !PHDRAG;
+  if (PHDRAG && PHRANGE) { PHRANGE = false; PHANCHOR = ""; var rb = $("phRangeBtn"); if (rb) rb.textContent = "范围选：关"; }
+  var b = $("phDragBtn"); if (b) b.textContent = "连选：" + (PHDRAG ? "开" : "关");
+  toast(PHDRAG ? "连选已开：横向滑着选，竖着滑照样翻页" : "连选已关：点一下单选");
+  loadPh();
+}
+/* 范围选：点第一张当起点，再点最后一张，中间一次全选（不用一路滑） */
+function phRange() {
+  PHRANGE = !PHRANGE;
+  PHANCHOR = "";
+  if (PHRANGE && PHDRAG) { PHDRAG = false; var db = $("phDragBtn"); if (db) db.textContent = "连选：关"; }
+  var b = $("phRangeBtn"); if (b) b.textContent = "范围选：" + (PHRANGE ? "开" : "关");
+  toast(PHRANGE ? "范围选已开：先点第 1 张，再点最后一张；顺序按你点的方向排（先点的就是第 1 张）" : "范围选已关：点一张选一张");
+  loadPh();
+}
+function phAll() {
+  var all = true;
+  PH.forEach(function (p) { if (!PHSEL[String(p.id)]) all = false; });
+  PHSEQ = 0; PHANCHOR = "";
+  if (all) { PHSEL = {}; }
+  else { PHSEL = {}; PH.forEach(function (p) { PHSEL[String(p.id)] = ++PHSEQ; }); }
+  renderPh();
+}
+function phClear() {
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  renderPh(); toast("已清空已选");
+}
+function phMore() { PH_LIMIT = Math.min(200, PH_LIMIT + 60); loadPh(); }
+function phById(id) { for (var i = 0; i < PH.length; i++) if (String(PH[i].id) === String(id)) return PH[i]; return null; }
+function phOkLabel() {
+  if (PHTARGET === "main") return "套框并加主图";
+  if (PHTARGET === "mainraw") return "只加主图（不套框）";
+  if (PHTARGET === "detail") return String(CFG.detailFrame) === "1" ? "套框并加详情图" : "作为详情图上传";
+  if (PHTARGET === "bulk") {
+    if (!BULKMODE) return "加入并上传";
+    return BULKQI + 1 >= BULKQ.length ? "这个商品选好了，配完去上传" : "这个商品选好了 → 配下一个";
+  }
+  if (SEL && CFG.batch !== "1") return "加入并套框上传";
+  return "加到已选";
+}
+function phCount() {
+  var n = Object.keys(PHSEL).length;
+  $("phOk").textContent = phOkLabel() + "（" + n + " 张）";
+  $("phOk").disabled = !n;
+}
+function renderPh() {
+  var ords = phOrderList(), map = {};
+  ords.forEach(function (id, i) { map[String(id)] = i + 1; });
+  $("phGrid").innerHTML = PH.map(function (p) {
+    var k = String(p.id), on = PHSEL[k] ? " on" : "";
+    return '<div class="it' + on + '" data-pid="' + p.id + '" onclick="phTog(\'' + p.id + '\')"><img src="' + p.t + '">' +
+      '<div class="ord">' + (map[k] || "") + '</div>' +
+      '<div class="ck">✓</div></div>';
+  }).join("");
+  phCount();
+}
+/* 已选顺序（点选的先后）：1 就是将来第 1 张 / 封面 */
+function phOrderList() {
+  var ids = Object.keys(PHSEL);
+  ids.sort(function (a, b) { return PHSEL[a] - PHSEL[b]; });
+  return ids;
+}
+function phIndex(pid) {
+  for (var i = 0; i < PH.length; i++) if (String(PH[i].id) === String(pid)) return i;
+  return -1;
+}
+function phTog(id) {
+  if (PHT.justDrag) return;
+  var k = String(id);
+  if (PHRANGE) {
+    if (PHANCHOR && PHANCHOR !== k) {
+      var a = phIndex(PHANCHOR), b = phIndex(k);
+      if (a >= 0 && b >= 0) {
+        /* 按"你点的方向"编号：先点的那张就是第 1 张，后点的那张就是最后一张 */
+        var dir = a < b ? 1 : -1, inIds = [], i = a;
+        while (true) { inIds.push(String(PH[i].id)); if (i === b) break; i += dir; }
+        var outIds = phOrderList().filter(function (x) { return inIds.indexOf(x) < 0; });
+        var all = inIds.concat(outIds);
+        PHSEL = {}; PHSEQ = 0;
+        all.forEach(function (x) { PHSEL[x] = ++PHSEQ; });
+        PHANCHOR = "";
+        renderPh();
+        toast("范围选：按你点的方向排好 " + inIds.length + " 张（先点的第 1 张，后点的第 " + inIds.length + " 张）");
+        return;
+      }
+    }
+    if (PHSEL[k]) { delete PHSEL[k]; PHANCHOR = ""; }
+    else { PHSEL[k] = ++PHSEQ; PHANCHOR = k; }
+    renderPh();
+    return;
+  }
+  if (PHSEL[k]) delete PHSEL[k]; else PHSEL[k] = ++PHSEQ;
+  renderPh();
+}
+/* 选图手势：
+ *  - 连选开着：横向滑 = 连选；竖着滑 = 正常滚动（不会误选）
+ *  - 连选关着：按住 0.18 秒再滑 = 连选；直接滑 = 滚动
+ *  - 手指跳得快的空档会补点采样，滑多快都不会漏格子
+ */
+var PHT = { on: false, pending: false, mode: 1, timer: 0, sx: 0, sy: 0, lx: 0, ly: 0, id: "", justDrag: false, seen: {}, raf: 0 };
+function phHitEl(px, py) {
+  var el = document.elementFromPoint(px, py);
+  while (el && el !== document.body) {
+    if (el.getAttribute && el.getAttribute("data-pid")) return el;
+    el = el.parentNode;
+  }
+  return null;
+}
+function phStart(pid) {
+  PHT.on = true; PHT.pending = false;
+  PHT.mode = PHSEL[String(pid)] ? 0 : 1;
+  PHT.seen = {};
+  phMark(pid, PHT.mode);
+  try { if (navigator.vibrate) navigator.vibrate(10); } catch (e2) { }
+  $("phTip").textContent = PHT.mode ? "连选中：滑过的都会选上（松手结束）" : "连选中：滑过的都会取消（松手结束）";
+}
+function phDown(e) {
+  if (e.touches.length !== 1) return;
+  if (PHRANGE) return;              /* 范围选模式下不接管手指：点=选，滑=翻页 */
+  var t = e.touches[0], el = phHitEl(t.clientX, t.clientY);
+  if (!el) return;
+  var pid = String(el.getAttribute("data-pid"));
+  PHT.sx = t.clientX; PHT.sy = t.clientY;
+  PHT.lx = t.clientX; PHT.ly = t.clientY;
+  PHT.id = pid; PHT.on = false; PHT.pending = true;
+  clearTimeout(PHT.timer);
+  PHT.timer = setTimeout(function () {
+    if (PHT.pending) phStart(pid);
+  }, PHDRAG ? 999999 : 180);
+}
+function phMove(e) {
+  if (e.touches.length !== 1) return;
+  var t = e.touches[0];
+  if (!PHT.on) {
+    if (!PHT.pending) return;
+    var dx = t.clientX - PHT.sx, dy = t.clientY - PHT.sy;
+    /* 连选模式：横向滑动才选；竖向滑动让页面滚，不误选 */
+    if (PHDRAG && Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy)) {
+      clearTimeout(PHT.timer);
+      phStart(PHT.id);
+    } else if (Math.abs(dx) > 7 || Math.abs(dy) > 7) {
+      PHT.pending = false; clearTimeout(PHT.timer);
+      return;
+    } else return;
+  }
+  e.preventDefault();
+  phPath(PHT.lx, PHT.ly, t.clientX, t.clientY);
+  PHT.lx = t.clientX; PHT.ly = t.clientY;
+}
+function phPath(x0, y0, x1, y1) {
+  var dx = x1 - x0, dy = y1 - y0;
+  var n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 12));
+  for (var i = 1; i <= n; i++) {
+    var el = phHitEl(x0 + dx * i / n, y0 + dy * i / n);
+    if (!el) continue;
+    phMark(String(el.getAttribute("data-pid")), PHT.mode);
+  }
+}
+function phUp() {
+  clearTimeout(PHT.timer);
+  PHT.pending = false;
+  if (PHT.on) {
+    PHT.on = false; PHT.justDrag = true;
+    setTimeout(function () { PHT.justDrag = false; }, 400);
+    renderPh();                     /* 连选结束再刷一次，把顺序号标上 */
+  }
+}
+function phMark(pid, on) {
+  var k = String(pid);
+  if (PHT.seen[k]) return;
+  PHT.seen[k] = 1;
+  if (on) { if (!PHSEL[k]) PHSEL[k] = ++PHSEQ; } else { if (PHSEL[k]) { delete PHSEL[k]; } }
+  var el = $("phGrid").querySelector('[data-pid="' + k + '"]');
+  if (el) { if (on) el.classList.add("on"); else el.classList.remove("on"); }
+  phCountSoon();
+}
+function phCountSoon() {
+  if (PHT.raf) return;
+  PHT.raf = (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(function () {
+    PHT.raf = 0; phCount();
+  });
+}
+function phFullPath(p) {
+  if (p.full) return p.full;
+  var f = callNative("phFull", String(p.pid || p.id), "");
+  if (f) p.full = f;
+  return p.full || "";
+}
+function phIdent(id) {
+  var p = phById(id); if (!p) return;
+  var f = phFullPath(p);
+  if (!f) return toast("取不到这张的原图");
+  callNative("pddFile", f, "");
+}
+/* ---------- 批量配图：一个商品一组（每组 ≤8 张，1 号是封面） ---------- */
+/* 这个店批量上传要不要套框：按店铺记，默认开 */
+function bulkFrameOn() {
+  var p = framePoi(), v = null;
+  try { v = localStorage.getItem("mtgj_bulkframe_" + p); } catch (e) { }
+  return v == null ? true : v === "1";
+}
+function setBulkFrame(on) {
+  try { localStorage.setItem("mtgj_bulkframe_" + framePoi(), on ? "1" : "0"); } catch (e) { }
+  refreshBulkFrameBtn();
+}
+function toggleBulkFrame() {
+  var nv = !bulkFrameOn();
+  setBulkFrame(nv);
+  toast(nv ? "批量上传会套框（这个店记住设置）" : "批量上传不套框，直接传主图原图（这个店记住设置）");
+}
+function refreshBulkFrameBtn() {
+  var on = bulkFrameOn();
+  var b = $("bulkFrameBtn");
+  if (b) b.textContent = "批量上传时套框：" + (on ? "开" : "关");
+  var g = $("bulkGoBtn");
+  if (g) g.textContent = on ? "开始套框并上传" : "开始上传（不套框）";
+}
+function mainCountOf(p) {
+  if (!p) return 0;
+  if (CUR && String(CUR.id) === String(p.id) && PICS.mains.length) return PICS.mains.length;
+  var pic = String(p.picture || "");
+  return pic.split(",").filter(function (x) { return !!String(x).trim(); }).length;
+}
+function refreshBulkHead() {
+  if (!BULKMODE || !$("phBulkT")) return;
+  var spu = BULKQ[BULKQI], p = prodById(spu) || { id: spu };
+  var have = mainCountOf(p), room = Math.max(0, 8 - have), g = BULKGRP[spu];
+  $("phBulkT").textContent = "第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个商品：" + (nameOf(p) || spu).slice(0, 20);
+  $("phBulkSub").textContent = "已有主图 " + have + " 张，还能加 " + room + " 张；这一组选最多 8 张，1 号是封面" +
+    (g && g.length ? " · 已配 " + g.length + " 张，重选会覆盖" : "");
+  phCount();
+}
+function bulkDoneGroup() {
+  var its = phOrderList().map(phById).filter(function (x) { return !!x; });
+  if (!its.length) return toast("这个商品还没选图：先选，或点「跳过这个」");
+  if (its.length > 8) return toast("一个商品最多 8 张主图，现在选了 " + its.length + " 张，先取消几张");
+  BULKGRP[BULKQ[BULKQI]] = its.map(function (p) {
+    return { id: p.id, pid: p.pid, t: p.t, full: p.full || null };
+  });
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  BULKQI++;
+  if (BULKQI >= BULKQ.length) return bulkFinish();
+  renderPh(); refreshBulkHead();
+  setTimeout(function () { try { var s = $("phSheet"); s.scrollTop = s.scrollHeight; } catch (e) { } }, 30);
+  toast("第 " + BULKQI + " 个配好了（" + its.length + " 张）→ 接着配第 " + (BULKQI + 1) + " 个");
+}
+function bulkSkip() {
+  if (!BULKMODE) return;
+  BULKQI++; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  if (BULKQI >= BULKQ.length) return bulkFinish();
+  renderPh(); refreshBulkHead();
+  toast("已跳过 → 第 " + (BULKQI + 1) + " 个：" + (nameOf(prodById(BULKQ[BULKQI])) || "").slice(0, 14));
+}
+function bulkPrev() {
+  if (!BULKMODE) return;
+  if (BULKQI > 0) BULKQI--;
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  var g = BULKGRP[BULKQ[BULKQI]];
+  if (g) g.forEach(function (it) { if (phById(it.id)) PHSEL[String(it.id)] = ++PHSEQ; });
+  renderPh(); refreshBulkHead();
+  toast("回到第 " + (BULKQI + 1) + " 个" + (g && g.length ? "，已还原 " + g.length + " 张" : ""));
+}
+function bulkFinish() {
+  closePh(); BULKMODE = false;
+  renderBulkGroups();
+  var gs = BULKQ.filter(function (k) { return BULKGRP[k] && BULKGRP[k].length; });
+  var n = gs.reduce(function (a, k) { return a + BULKGRP[k].length; }, 0);
+  $("bPick").textContent = gs.length ? ("已配 " + gs.length + " 个商品 / " + n + " 张图" +
+    (gs.length < BULKQ.length ? "（还有 " + (BULKQ.length - gs.length) + " 个没配，不会上传）" : "")) : "还没配图";
+  toast(gs.length ? "配完了：核对下面的分组，没问题点「开始套框并上传」" : "一个都没配：重新点「开始配图」");
+}
+function bulkStop() {
+  if (!BULKMODE) return;
+  bulkFinish();
+}
+function renderBulkGroups() {
+  var box = $("bGroups"); if (!box) return;
+  if (!BULKQ.length) { box.innerHTML = ""; return; }
+  box.innerHTML = BULKQ.map(function (spu, i) {
+    var p = prodById(spu) || { id: spu }, g = BULKGRP[spu] || [];
+    var have = mainCountOf(p), room = Math.max(0, 8 - have);
+    var h = '<div style="border:1px solid #eef0f4;border-radius:12px;padding:10px;margin-bottom:8px">' +
+      '<div style="font-size:14px;font-weight:600">' + (i + 1) + '. ' + (nameOf(p) || spu).slice(0, 22) + '</div>' +
+      '<div class="mt" style="margin:3px 0 6px">' +
+      (g.length ? ("已配 " + g.length + " 张 · 这个商品已有主图 " + have + " 张，还能加 " + room + " 张") : "还没配图（这个商品不会上传）") +
+      '</div>';
+    if (g.length) {
+      h += '<div class="grid">' + g.map(function (o, k) {
+        return '<div class="it"><img src="' + o.t + '"><div style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.66);color:#fff;font-size:11px;border-radius:4px;padding:0 4px">' + (k + 1) + '</div></div>';
+      }).join("") + '</div>';
+    }
+    h += '<div class="row" style="margin-top:8px">' +
+      '<button class="mini" onclick="bulkRedo(' + i + ')">' + (g.length ? "重选这一组" : "配这一组") + '</button>' +
+      (g.length ? '<button class="mini" onclick="bulkClearGroup(' + i + ')">清空这一组</button>' : '') +
+      '</div></div>';
+    return h;
+  }).join("");
+}
+function bulkRedo(i) {
+  var ids = selectedIds();
+  if (!ids.length) return toast("先在上面勾商品");
+  BULKQ = ids.slice();
+  BULKQI = i;
+  BULKMODE = true;
+  openPh("bulk");
+}
+function bulkClearGroup(i) {
+  var spu = BULKQ[i];
+  if (!spu) return;
+  delete BULKGRP[spu];
+  renderBulkGroups();
+  toast("已清空第 " + (i + 1) + " 组");
+}
+function bulkClearAll() {
+  BULKGRP = {}; renderBulkGroups(); $("bPick").textContent = "还没开始配图";
+  toast("已清空所有分组");
+}
+
+function phDone() {
+  var ids = phOrderList();
+  if (BULKMODE) return bulkDoneGroup();
+  if (!ids.length) return toast("先点几张图");
+  var list = ids.map(phById).filter(function (x) { return !!x; });
+  closePh();
+  if (isMainKind(PHTARGET)) return uploadEntries(PHTARGET, list, PHTARGET === "main");
+  if (PHTARGET === "detail") return uploadEntries("detail", list, String(CFG.detailFrame) === "1");
+  var lim = CFG.batch === "1" ? 60 : 40, have = {}, skip = 0;
+  PICKED.forEach(function (o) { have[o.pid ? ("p" + o.pid) : ((o.name || "") + "|" + (o.file ? o.file.size : 0))] = 1; });
+  list.forEach(function (p) {
+    var k = "p" + p.id;
+    if (have[k]) return; have[k] = 1;
+    if (PICKED.length >= lim) { skip++; return; }
+    PICKED.push({ pid: p.id, name: p.name, url: p.t, full: p.full || null, out: null, data: null });
+  });
+  if (skip) toast("最多 " + lim + " 张，多的没加");
+  renderGrid(); afterPick();
+  if (SEL && CFG.batch !== "1") { toast("开始套框上传…"); setTimeout(function () { runAll(); }, 160); }
+  else if (CFG.batch === "1") toast("批量模式要按文件名分组，检查完再点上传");
+  else toast("图已选好：上面搜个 UPC 选商品，再点「套框并上传」");
+}
+
+/* 识图：拿商品主图去拼多多「搜图片同款」 */
+function identProd(id) {
+  if (!id) return toast("先选一个商品");
+  var p = prodById(id);
+  var pic = "";
+  if (CUR && CUR.id === id && PICS.mains.length) pic = PICS.mains[0];
+  if (!pic && p) pic = (p.picture || "").split(",")[0];
+  if (!pic) return toast("这个商品还没有主图，没法识图");
+  pic = pic.replace(/@[^@\/]*$/, "");   // 去掉 @88h_88w 这类缩略后缀，拼多多要清晰大图
+  toast("正在取图，马上跳拼多多…");
+  callNative("pddImg", pic, String(id));
+}
+
+async function uploadToPics(kind, fs) {
+  return uploadEntries(kind, fs.map(function (x) { return x && x.file ? x : { file: x }; }),
+    kind === "main" || (kind === "detail" && String(CFG.detailFrame) === "1"));
+}
+/* 主图分两种：「main」套框、「mainraw」原图直传（不套框），存储和 8 张上限都按主图算 */
+function isMainKind(k) { return k === "main" || k === "mainraw"; }
+/* 上传进度浮条 + 失败重试 */
+var UPFAIL = { kind: "", list: [] };
+function upBar(show, text, fails) {
+  var b = $("upBar"); if (!b) return;
+  if (!show) { b.className = "upbar"; $("upT").textContent = ""; $("upBtn").style.display = "none"; return; }
+  b.className = "upbar on";
+  $("upT").textContent = text || "";
+  var btn = $("upBtn");
+  if (fails && fails > 0) { btn.style.display = ""; btn.textContent = "重试失败 " + fails + " 张"; }
+  else btn.style.display = "none";
+}
+function retryFails() {
+  if (!UPFAIL.list.length) return;
+  var k = UPFAIL.kind, l = UPFAIL.list.slice();
+  UPFAIL = { kind: "", list: [] };
+  upBar(false);
+  uploadEntries(k, l, k === "main" || (k === "detail" && String(CFG.detailFrame) === "1"));}
+var UPBUSY = false;
+async function uploadEntries(kind, list, framed) {
+  if (!CUR) return toast("先打开一个商品");
+  if (UPBUSY) return toast("上一批还在传，等它传完再点");
+  if (!list.length) return toast("没选到图");
+  if (framed && !frameReady()) {
+    toast("这个店还没设边框：选一张，选完自动继续");
+    pickFrame(function () { uploadEntries(kind, list, framed); });
+    return;
+  }
+  UPBUSY = true;
+  UPFAIL = { kind: "", list: [] };
+  var MAIN = isMainKind(kind);
+  try {
+  /* 美团主图最多 8 张、详情图最多 30 张：先算这个商品还能放几张，别传上去被截掉 */
+  var cap = MAIN ? 8 : 30;
+  var room = Math.max(0, cap - (MAIN ? PICS.mains.length : PICS.details.length));
+  if (!room) { toast((MAIN ? "主图" : "详情图") + "已经有 " + cap + " 张了，先删掉不用的再传"); upBar(false); return; }
+  if (list.length > room) { list = list.slice(0, room); toast((MAIN ? "主图" : "详情图") + "最多 " + cap + " 张，这个商品还能加 " + room + " 张，只传前 " + room + " 张"); }
+  var head = framed ? "套框并上传 " : "上传 ";
+  $("dMsg").textContent = (framed ? "正在套框上传 " : "正在压缩上传 ") + list.length + " 张，别退出…";
+  upBar(true, head + "0/" + list.length + "…");
+  var urls = new Array(list.length);
+  var failed = [];
+  var SPU = String(CUR.id);          /* 上传中途切商品也不会窜到别的商品上 */
+  var cur = 0, done = 0, fails = 0, firstErr = "";
+  async function worker() {
+    while (cur < list.length) {
+      var i = cur++;
+      try {
+        var b64 = framed ? await composeEntry(list[i]) : await shrinkEntry(list[i], 1500, 0.92);
+        var u = "", last = null;
+        for (var t = 0; t < 2 && !u; t++) {
+          try { u = await up(b64, "p" + (i + 1) + ".jpg"); }
+          catch (e1) { last = e1; if (t === 0) await new Promise(function (r) { setTimeout(r, 600); }); }
+        }
+        if (!u) throw (last || new Error("上传没返回图地址"));
+        urls[i] = u;
+      } catch (err) {
+        fails++; failed.push(list[i]);
+        if (!firstErr) firstErr = String(err.message || err);
+      }
+      done++;
+      $("dMsg").textContent = head + done + "/" + list.length + "…";
+      upBar(true, head + done + "/" + list.length + "…");
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  var ok = urls.filter(function (u) { return !!u; });
+  if (!ok.length) {
+    $("dMsg").textContent = "上传失败：" + firstErr;
+    upBar(true, "上传失败：" + firstErr);
+    setTimeout(function () { upBar(false); }, 6000);
+    return toast("上传失败：" + firstErr);
+  }
+  try {
+    if (MAIN) {
+      var arr = await api("addMain", [SPU, CFG.poi, ok]);
+      if (CUR && String(CUR.id) === SPU) PICS.mains = arr || PICS.mains;
+    } else {
+      var arr2 = await api("addDetail", [SPU, CFG.poi, ok]);
+      if (CUR && String(CUR.id) === SPU) PICS.details = arr2 || PICS.details;
+    }
+    if (CUR && String(CUR.id) === SPU) renderPics();
+    await refreshPic(SPU, MAIN ? "main" : "detail");
+    $("dMsg").textContent = "已加 " + ok.length + " 张" + (fails ? "（失败 " + fails + " 张：" + firstErr + "）" : "");
+    if (fails) {
+      UPFAIL = { kind: kind, list: failed };
+      upBar(true, "已加 " + ok.length + " 张，失败 " + fails + " 张", fails);
+    } else {
+      upBar(true, "已加 " + ok.length + " 张");
+      setTimeout(function () { upBar(false); }, 2600);
+    }
+    toast("已加 " + ok.length + " 张" + (fails ? "，失败 " + fails + " 张" : ""));
+    /* 传完把主图/详情图区滚进视野，直接看到换上去的图 */
+    try { $(MAIN ? "dMains" : "dDets").scrollIntoView({ block: "center" }); } catch (e3) { }
+  } catch (e) { $("dMsg").textContent = "写入失败：" + String(e.message || e); upBar(true, "写入失败：" + String(e.message || e)); setTimeout(function () { upBar(false); }, 6000); }
+  } finally { UPBUSY = false; }
+}
+
+/* 原图直传用：只缩到合适尺寸，不套框 */
+async function shrinkToJpeg(file, maxSide, q) {
+  return resizeImg(await MTCompose.loadImg(await readAsDataURL(file)), maxSide, q);
+}
+function resizeImg(im, maxSide, q) {
+  var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+  var k = Math.min(1, (maxSide || 1200) / Math.max(w, h));
+  var c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  var cx = c.getContext("2d");
+  cx.imageSmoothingQuality = "high";
+  cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height);
+  cx.drawImage(im, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", q || 0.9).split(",")[1];
+}
+/* 统一取源：系统选择器来的 File，或相册来的原图文件 */
+async function srcFor(o) {
+  if (o.file) return { src: URL.createObjectURL(o.file), tmp: true };
+  var f = phFullPath(o);
+  if (!f) throw new Error("取不到原图（可能已删除）");
+  return { src: f, tmp: false };
+}
+async function shrinkEntry(o, maxSide, q) {
+  var s = await srcFor(o);
+  try { return resizeImg(await MTCompose.loadImg(s.src), maxSide, q); }
+  finally { if (s.tmp) { try { URL.revokeObjectURL(s.src); } catch (e) { } } }
+}
+async function composeEntry(o) {
+  var s = await srcFor(o);
+  try {
+    var im = await MTCompose.loadImg(s.src);
+    var cv = MTCompose.compose(im, await getFrame(), { layout: CFG.layout, size: parseInt(CFG.size, 10) });
+    return MTCompose.toJpeg(cv, 0.9).split(",")[1];
+  } finally { if (s.tmp) { try { URL.revokeObjectURL(s.src); } catch (e) { } } }
+}
+
+function readAsDataURL(file) {
+  return new Promise(function (res, rej) {
+    var fr = new FileReader();
+    fr.onload = function () { res(fr.result); };
+    fr.onerror = function () { rej(new Error("读取失败")); };
+    fr.readAsDataURL(file);
+  });
+}
+
+/* ---------- 套框页 ---------- */
+function setBatch(v) {
+  CFG.batch = String(v);
+  callNative("setCfg", JSON.stringify(CFG), "");
+  $("goBtn").disabled = CFG.batch === "1" ? !PICKED.length : (!PICKED.length || !SEL);
+  var cb = $("curBox"); if (cb) cb.style.display = CFG.batch === "1" ? "none" : "";
+  if (PICKED.length) afterPick();
+}
+function renderGrid() {
+  $("grid").innerHTML = PICKED.map(function (o, i) {
+    return '<div class="it" onclick="rm(' + i + ')"><img src="' + (o.out || o.url) + '"><div class="x">×</div></div>';
+  }).join("");
+  var c = $("clrBtn"); if (c) c.textContent = "清空已选（" + PICKED.length + " 张）";
+}
+function updGrid(i) {
+  try {
+    var el = $("grid").children[i]; if (!el) return renderGrid();
+    var im = el.querySelector ? el.querySelector("img") : null;
+    if (im && PICKED[i] && PICKED[i].out) im.src = PICKED[i].out;
+  } catch (e) { renderGrid(); }
+}
+function renderGrid2() { renderBulkGroups(); }
+function rm2(i) { renderBulkGroups(); }
+function clearPicked() {
+  PICKED.forEach(function (o) { try { URL.revokeObjectURL(o.url); } catch (e) { } });
+  PICKED = []; renderGrid(); afterPick();
+}
+function rm(i) { try { URL.revokeObjectURL(PICKED[i].url); } catch (e) { } PICKED.splice(i, 1); renderGrid(); afterPick(); }
+function afterPick() {
+  if (CFG.batch === "1") {
+    $("goBtn").disabled = !PICKED.length;
+    var g = groupByFile();
+    $("pickT").textContent = "共 " + PICKED.length + " 张 · 认得出 " + g.groups.length +
+      " 个商品 / " + g.hit + " 张" + (g.miss ? " · " + g.miss + " 张没认出（不会传）" : "");
+  } else {
+    $("goBtn").disabled = !PICKED.length || !SEL;
+    $("pickT").textContent = "共 " + PICKED.length + " 张" + (SEL ? "，凑齐了点下面上传" : "，先回「商品」选一个商品");
+  }
+}
+
+function findProdByToken(t) {
+  var n = norm(t); if (!n) return null;
+  for (var i = 0; i < PROD.length; i++) {
+    var p = PROD[i];
+    if (norm(p.id) === n || norm(upcOf(p)) === n || norm(codeOf(p)) === n) return p;
+  }
+  return null;
+}
+function groupByFile() {
+  var map = {}, order = [], miss = 0, hit = 0;
+  PICKED.forEach(function (o) {
+    var nm = (o.name || (o.file && o.file.name) || "");
+    var toks = nm.match(/\d{11,14}/g) || [];
+    var p = null;
+    for (var i = 0; i < toks.length && !p; i++) p = findProdByToken(toks[i]);
+    if (!p) { o.spu = ""; miss++; return; }
+    o.spu = p.id; hit++;
+    if (!map[p.id]) { map[p.id] = { spu: p.id, name: nameOf(p), items: [] }; order.push(p.id); }
+    map[p.id].items.push(o);
+  });
+  return { groups: order.map(function (k) { return map[k]; }), hit: hit, miss: miss };
+}
+
+/* ---------- 每店一套边框（第一个店「有觉物」用内置默认图，别的店各自存） ---------- */
+var FRAME_DEFAULT_POI = "34939036";
+var FRAME_KEY = "mtgj_frame_";
+var FRAME_PICK_PENDING = null;
+function framePoi() { return String(CFG.poi || ""); }
+function frameData(poi) { try { return localStorage.getItem(FRAME_KEY + poi) || ""; } catch (e) { return ""; } }
+function frameReady() {
+  var p = framePoi();
+  return !!frameData(p) || !p || p === FRAME_DEFAULT_POI;
+}
+function refreshFrameUI() {
+  var p = framePoi();
+  var s = storeByPoi(p);
+  var nm = s ? s.name : (p ? "店铺" + p.slice(-4) : "未选店");
+  var du = frameData(p);
+  var isDef = (!p || p === FRAME_DEFAULT_POI);
+  var prev = $("framePrev");
+  if (prev) {
+    if (du) { prev.src = du; prev.style.opacity = "1"; }
+    else { prev.src = callNative("framePath", "", "") || "frame.png"; prev.style.opacity = isDef ? "1" : ".35"; }
+  }
+  var t = $("frameTxt");
+  if (t) {
+    t.textContent = du ? ("当前：" + nm + "（" + p + "）· 已设专属边框")
+      : isDef ? ("当前：" + nm + "（" + p + "）· 用默认「有觉物」边框")
+        : ("当前：" + nm + "（" + p + "）· 还没设边框，套框会被拦住");
+  }
+  var w = $("frameWarn");
+  if (w) {
+    w.className = frameReady() ? "card hide" : "card";
+    var wt = $("frameWarnT");
+    if (wt) wt.textContent = "当前店铺 " + nm + "（" + p + "）没有专属边框。先选一张，选完自动接着套框。";
+  }
+}
+function pickFrame(pending) {
+  FRAME_PICK_PENDING = pending || null;
+  var i = $("frameFi"); if (!i) return;
+  i.value = ""; i.click();
+}
+function resetFrame() {
+  var p = framePoi();
+  if (!p) return toast("先选一个店铺");
+  if (!frameData(p)) return toast("这个店本来就没设专属边框");
+  if (!confirm("把「" + ((storeByPoi(p) || {}).name || p) + "」的边框恢复成默认（有觉物）？")) return;
+  try { localStorage.removeItem(FRAME_KEY + p); } catch (e) { }
+  FRAME = null; refreshFrameUI();
+  toast(p === FRAME_DEFAULT_POI ? "已恢复默认边框" : "已清除本店专属边框（这个店要重新选一张才能套框）");
+}
+$("frameFi").addEventListener("change", async function (e) {
+  var f = (e.target.files || [])[0];
+  if (!f) { FRAME_PICK_PENDING = null; return; }
+  try {
+    var du = await readAsDataURL(f);
+    var img = await MTCompose.loadImg(du, 1600);
+    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    var cv = document.createElement("canvas"); cv.width = 800; cv.height = 800;
+    var cx = cv.getContext("2d");
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+    if (Math.abs(W - H) <= Math.max(W, H) * 0.02) {
+      cx.drawImage(img, 0, 0, 800, 800);
+    } else {
+      var k = Math.min(800 / W, 800 / H);
+      var w2 = Math.round(W * k), h2 = Math.round(H * k);
+      cx.drawImage(img, Math.round((800 - w2) / 2), Math.round((800 - h2) / 2), w2, h2);
+      toast("这张不是正方形：已居中放进 800×800，四周透明");
+    }
+    var out = "";
+    try { out = cv.toDataURL("image/webp", 0.92); } catch (e2) { out = ""; }
+    if (!out || out.indexOf("data:image/webp") !== 0) out = cv.toDataURL("image/png");
+    if (!out || out.length < 200) throw new Error("这张图转不出来，换一张试试");
+    var poi = framePoi();
+    if (!poi) throw new Error("先选一个店铺（店铺号）");
+    try { localStorage.setItem(FRAME_KEY + poi, out); }
+    catch (e3) { throw new Error("手机存储空间不够，换张小一点的边框图"); }
+    FRAME = null; refreshFrameUI();
+    toast("已存好「" + ((storeByPoi(poi) || {}).name || poi) + "」的边框");
+    var p = FRAME_PICK_PENDING; FRAME_PICK_PENDING = null;
+    if (p) setTimeout(function () { try { p(); } catch (e4) { } }, 200);
+  } catch (err) {
+    FRAME_PICK_PENDING = null;
+    toast(String(err.message || err));
+  }
+});
+
+async function getFrame() {
+  var p = framePoi();
+  if (FRAME && FRAME.poi === p) return FRAME.img;
+  var src = frameData(p);
+  if (!src) {
+    if (!p || p === FRAME_DEFAULT_POI) src = callNative("framePath", "", "") || "frame.png";
+    else throw new Error("本店（" + p + "）还没设边框：先在「设置 → 本店边框」选一张");
+  }
+  var img = await MTCompose.loadImg(src);
+  FRAME = { poi: p, img: img };
+  return img;
+}
+async function composeFile(f) {
+  var url = URL.createObjectURL(f);
+  try {
+    var im = await MTCompose.loadImg(url);
+    var cv = MTCompose.compose(im, await getFrame(), { layout: CFG.layout, size: parseInt(CFG.size, 10) });
+    var du = MTCompose.toJpeg(cv, 0.9);
+    return du.split(",")[1];
+  } finally { try { URL.revokeObjectURL(url); } catch (e) { } }
+}
+
+async function runAll() {
+  if (BUSY) return;
+  if (CFG.batch === "1") return runBatch();
+  if (!SEL) return toast("先去「商品」选一个商品");
+  if (!PICKED.length) return toast("先选图");
+  if (!frameReady()) {
+    toast("这个店还没设边框：选一张，选完自动继续");
+    pickFrame(function () { runAll(); });
+    return;
+  }
+  BUSY = true; $("goBtn").disabled = true;
+  var urls = [], fails = 0;
+  try {
+    for (var i = 0; i < PICKED.length; i++) {
+      $("pickT").textContent = "① 套框 " + (i + 1) + "/" + PICKED.length + "…";
+      try {
+        var b64 = await composeEntry(PICKED[i]);
+        PICKED[i].data = b64;
+        PICKED[i].out = "data:image/jpeg;base64," + b64;
+        updGrid(PICKED.indexOf(PICKED[i]));
+      } catch (e) { fails++; }
+    }
+    var ready = PICKED.filter(function (o) { return o.data; });
+    if (!ready.length) throw new Error("一张都没套出来，换张图试试");
+    var cur = 0;
+    async function upOne() {
+      while (cur < ready.length) {
+        var k = cur++;
+        $("pickT").textContent = "② 传到美团图床 " + (k + 1) + "/" + ready.length + "…";
+        try { ready[k].url2 = await up(ready[k].data, "m" + (k + 1) + ".jpg"); }
+        catch (e) { fails++; ready[k].data = ""; }
+      }
+    }
+    await Promise.all([upOne(), upOne(), upOne()]);
+    urls = ready.filter(function (o) { return o.url2; }).map(function (o) { return o.url2; });
+    if (!urls.length) throw new Error("图床一张都没传上去");
+    $("pickT").textContent = "③ 写入主图（" + urls.length + " 张）…";
+    await api("setPictures", [SEL.id, CFG.poi, urls, CFG.mode]);
+    PICKED = PICKED.filter(function (o) { return !o.data; });
+    if (PICKED.length) { PICKED.forEach(function (o) { o.out = null; }); renderGrid(); }
+    else { PICKED = []; $("grid").innerHTML = ""; }
+    $("pickT").textContent = "完成：成功 " + urls.length + " 张" + (fails ? " · 失败 " + fails + " 张（留着可重试）" : "") +
+      "，已写进「" + nameOf(SEL).slice(0, 12) + "」主图";
+    toast("上传完成，" + urls.length + " 张已生效");
+    $("goBtn").disabled = !PICKED.length;
+    BUSY = false;
+    await refreshPic(SEL.id);   // 只回读这一条，商品页缩略图立刻跟着换
+    return;
+  } catch (e) {
+    $("pickT").textContent = "出错：" + String(e.message || e);
+    toast(String(e.message || e));
+  }
+  BUSY = false; $("goBtn").disabled = !PICKED.length || !SEL;
+}
+
+async function runBatch() {
+  if (!PICKED.length) return toast("先选图");
+  var g = groupByFile();
+  if (!g.groups.length) return toast("文件名里没认得 SPU/UPC，改成 6901234567890_1.jpg 这种再试");
+  BUSY = true; $("goBtn").disabled = true;
+  var okProd = 0, okImg = 0, done = 0, firstErr = "", doneIds = [];
+  try {
+    $("pgWrap").className = "prog";
+    for (var gi = 0; gi < g.groups.length; gi++) {
+      var grp = g.groups[gi], urls = [];
+      for (var i = 0; i < grp.items.length; i++) {
+        var o = grp.items[i];
+        $("pickT").textContent = "【" + (gi + 1) + "/" + g.groups.length + "】" + grp.name.slice(0, 12) +
+          " · 第 " + (i + 1) + "/" + grp.items.length + " 张";
+        try {
+          var b64 = await composeEntry(o);
+          o.data = b64; o.out = "data:image/jpeg;base64," + b64;
+          updGrid(PICKED.indexOf(o));
+          urls.push(await up(b64, "b" + gi + "_" + (i + 1) + ".jpg")); okImg++;
+        } catch (e) { if (!firstErr) firstErr = String(e.message || e); }
+        done++; $("pg").style.width = Math.min(100, Math.round(done * 100 / Math.max(1, g.hit))) + "%";
+      }
+      if (urls.length) {
+        $("pickT").textContent = "【" + (gi + 1) + "/" + g.groups.length + "】写入主图…";
+        try { await api("setPictures", [grp.spu, CFG.poi, urls, CFG.mode]); okProd++; doneIds.push(grp.spu); }
+        catch (e) { if (!firstErr) firstErr = String(e.message || e); }
+      }
+    }
+    var left = PICKED.filter(function (o) { return !o.spu || !o.data; });
+    PICKED = left; PICKED.forEach(function (o) { o.out = null; o.data = null; });
+    renderGrid();
+    $("pickT").textContent = "批量完成：商品 " + okProd + "/" + g.groups.length + " 个，图 " + okImg + " 张" +
+      (left.length ? " · 剩 " + left.length + " 张没成" : "") + (firstErr ? " · " + firstErr : "");
+    toast("批量完成 " + okProd + " 个商品");
+    $("goBtn").disabled = !PICKED.length;
+    BUSY = false; $("pgWrap").className = "prog hide"; $("pg").style.width = "0%";
+    if (doneIds.length) {
+      if (doneIds.length <= 6) { for (var r = 0; r < doneIds.length; r++) await refreshPic(doneIds[r]); }
+      else { IMG_V++; loadProducts(false); }
+    }
+    return;
+  } catch (e) {
+    $("pickT").textContent = "批量出错：" + String(e.message || e);
+    toast(String(e.message || e));
+  }
+  BUSY = false; $("goBtn").disabled = !PICKED.length;
+  $("pgWrap").className = "prog hide";
+}
+
+/* ---------- 批量执行 ---------- */
+function bulkLog(s) { $("bLog").textContent = s; }
+async function runBulk(kind) {
+  if (BULKRUN) return toast("正在跑，等这次完");
+  var ids = selectedIds();
+  if (!ids.length) return toast("先在上面勾商品");
+  BULKRUN = true; $("pg2").style.width = "0%";
+  var ok = 0, bad = 0, firstErr = "";
+  try {
+    if (kind === "upload") {
+      var gs = BULKQ.filter(function (k) { return BULKGRP[k] && BULKGRP[k].length; });
+      if (!gs.length) throw new Error("先点「开始配图」，把每个商品的图配好");
+      var framed = bulkFrameOn();
+      if (framed && !frameReady()) {
+        BULKRUN = false;
+        toast("这个店还没设边框：选一张，选完自动继续上传（或者把「批量上传时套框」关掉）");
+        pickFrame(function () { runBulk("upload"); });
+        return;
+      }
+      var total = BULKQ.length;
+      for (var gi = 0; gi < BULKQ.length; gi++) {
+        var spu = BULKQ[gi], pg = prodById(spu) || { id: spu }, g = BULKGRP[spu];
+        var nm = (nameOf(pg) || spu).slice(0, 14);
+        if (!g || !g.length) { bulkLog("跳过 " + (gi + 1) + "/" + total + "：" + nm + "（没配图）"); continue; }
+        var have = mainCountOf(pg), room = Math.max(0, 8 - have);
+        if (!room) { bad++; bulkLog("跳过 " + (gi + 1) + "/" + total + "：" + nm + "（主图已满 8 张）"); continue; }
+        var use = g.slice(0, room);
+        bulkLog((framed ? "套框 " : "直传 ") + (gi + 1) + "/" + total + "：" + nm + "（" + use.length + " 张）");
+        try {
+          var urls = new Array(use.length), cur2 = 0;
+          async function oneSpu() {
+            while (cur2 < use.length) {
+              var ii = cur2++;
+              var b64 = framed ? await composeEntry(use[ii]) : await shrinkEntry(use[ii], 1500, 0.92);
+              var u = "";
+              for (var t2 = 0; t2 < 2 && !u; t2++) {
+                try { u = await up(b64, "b" + (ii + 1) + ".jpg"); }
+                catch (e5) { if (t2 === 0) await new Promise(function (r) { setTimeout(r, 500); }); }
+              }
+              if (!u) throw new Error("第 " + (ii + 1) + " 张没传上去");
+              urls[ii] = u;
+            }
+          }
+          await Promise.all([oneSpu(), oneSpu()]);
+          var okUrls = urls.filter(function (u2) { return !!u2; });
+          if (!okUrls.length) throw new Error("一张都没传上去");
+          var arr3 = await api("addMain", [spu, CFG.poi, okUrls]);
+          if (prodById(spu) && arr3) prodById(spu).picture = (arr3 || []).join(",");
+          ok++;
+          try { await refreshPic(spu); } catch (e6) { }
+        } catch (e) { bad++; if (!firstErr) firstErr = String(e.message || e); }
+        $("pg2").style.width = Math.round((gi + 1) * 100 / total) + "%";
+      }
+      bulkLog("批量上传完成：成功 " + ok + " 个商品" + (bad ? "，失败/跳过 " + bad + " 个" + (firstErr ? "（" + firstErr + "）" : "") : ""));
+      BULKRUN = false;
+      renderBulkGroups(); renderList();
+      return;
+    }
+    for (var j = 0; j < ids.length; j++) {
+      var p2 = prodById(ids[j]);
+      bulkLog("处理 " + (j + 1) + "/" + ids.length + "：" + nameOf(p2).slice(0, 14));
+      try {
+        if (kind === "on" || kind === "off") {
+          await api("setSell", [p2.id, CFG.poi, kind === "on"]);
+          p2.sellStatus = kind === "on" ? 0 : 1;
+        } else if (kind === "price") {
+          var op = $("opPrice").value, v = $("valPrice").value.trim();
+          if (!v) throw new Error("价格别空着");
+          var old = parseFloat(skuOf(p2).price || 0), nv = 0;
+          if (op === "set") nv = parseFloat(v);
+          else if (op === "add") nv = old + parseFloat(v);
+          else if (op === "sub") nv = old - parseFloat(v);
+          else nv = old * (1 + parseFloat(v) / 100);
+          if (isNaN(nv) || nv < 0) throw new Error("算出来不是合法价");
+          nv = Math.round(nv * 100) / 100;
+          await api("writeFields", [p2.id, CFG.poi, { price: nv }]);
+          skuOf(p2).price = nv;
+        } else if (kind === "stock") {
+          var op2 = $("opStock").value, v2 = parseInt($("valStock").value, 10);
+          if (isNaN(v2)) throw new Error("库存别空着");
+          var o2 = stockOf(p2), n2 = op2 === "set" ? v2 : (op2 === "add" ? o2 + v2 : o2 - v2);
+          if (n2 < 0) n2 = 0;
+          await api("writeFields", [p2.id, CFG.poi, { stock: n2 }]);
+          skuOf(p2).stock = n2;
+        }
+        ok++;
+      } catch (e) { bad++; if (!firstErr) firstErr = String(e.message || e); }
+      $("pg2").style.width = Math.round((j + 1) * 100 / ids.length) + "%";
+    }
+    var label = kind === "on" ? "上架" : kind === "off" ? "下架" : kind === "price" ? "改价" : "改库存";
+    bulkLog("批量" + label + "完成：成功 " + ok + " 个" + (bad ? "，失败 " + bad + " 个（" + firstErr + "）" : ""));
+    toast("批量" + label + " " + ok + " 个");
+  } catch (e) {
+    bulkLog("出错：" + String(e.message || e));
+    toast(String(e.message || e));
+  }
+  BULKRUN = false;
+  renderList(); renderBatchList();
+}
+
+/* ---------- 复制名 / 复制UPC / 拼多多 ---------- */
+function copyVal(v, tip) {
+  if (!v) return toast("没有可复制的");
+  toast(callNative("copyText", String(v), "") ? (tip || "已复制") : "复制失败");
+}
+function copyName(id) {
+  var p = prodById(id); if (!p) return;
+  toast(callNative("copyText", nameOf(p), "") ? "已复制商品名，去拼多多粘贴" : "复制失败");
+}
+function toPdd(id) {
+  var p = prodById(id); if (!p) return;
+  callNative("copyText", nameOf(p), "");
+  var r = callNative("openPdd", nameOf(p), "");
+  toast(r === "1" ? "已复制，跳到拼多多搜索" : "已复制，手动打开拼多多粘贴");
+}
+
+/* ---------- 实际库存（只存手机本地） ---------- */
+function loadReal() {
+  try { REAL = JSON.parse(localStorage.getItem("mtgj_real") || "{}") || {}; }
+  catch (e) { REAL = {}; }
+}
+function realKey(p) { return (CFG.poi || "x") + "|" + p.id; }
+function realSave() {
+  if (!CUR) return;
+  var v = ($("dReal").value || "").trim();
+  var k = realKey(CUR);
+  if (v === "") { delete REAL[k]; }
+  else {
+    var n = parseInt(v.replace(/[^0-9-]/g, ""), 10);
+    if (isNaN(n) || n < 0) { toast("填 0 或正整数"); $("dReal").value = realGet(CUR) == null ? "" : realGet(CUR); return; }
+    REAL[k] = n;
+  }
+  try { localStorage.setItem("mtgj_real", JSON.stringify(REAL)); } catch (e) {}
+  var rn = realGet(CUR);
+  toast(rn == null ? "实际库存已清空" : "实际库存记成 " + rn);
+  renderList(); renderBatchList();
+}
+
+/* ---------- 店铺档案（多店铺/换账号） ---------- */
+function loadStores() {
+  try { CFG.stores = JSON.parse(localStorage.getItem("mtgj_stores") || "[]") || []; }
+  catch (e) { CFG.stores = []; }
+  if (!CFG.stores.length && CFG.poi) { CFG.stores = [{ poi: String(CFG.poi), name: "店铺" + String(CFG.poi).slice(-4) }]; saveStores(); }
+}
+function saveStores() { try { localStorage.setItem("mtgj_stores", JSON.stringify(CFG.stores)); } catch (e) {} }
+function storeByPoi(poi) {
+  for (var i = 0; i < CFG.stores.length; i++) if (String(CFG.stores[i].poi) === String(poi)) return CFG.stores[i];
+  return null;
+}
+function addStore(poi) {
+  poi = String(poi || "").trim(); if (!poi) return;
+  if (storeByPoi(poi)) return;
+  CFG.stores.push({ poi: poi, name: "店铺" + poi.slice(-4) });
+  saveStores(); renderStores(); refreshFrameUI(); toast("已存店铺档案 " + poi);
+}
+function renderStores() {
+  var box = $("storeList"); if (!box) return;
+  if (!CFG.stores.length) { box.innerHTML = '<div class="mt">还没有档案。点上面「从后台读一次店铺号」，或手动填 ID 后点「存这个店」。</div>'; return; }
+  var h = '<div class="row" style="flex-wrap:wrap;gap:6px">';
+  CFG.stores.forEach(function (s) {
+    var on = String(s.poi) === String(CFG.poi) ? " on" : "";
+    h += '<span class="chip' + on + '" onclick="switchStore(\'' + s.poi + '\')">' + esc(s.name) +
+      (on ? ' · 当前' : '') + '</span>';
+  });
+  h += '</div>';
+  h += '<div class="row" style="margin-top:8px"><button class="btn ghost" style="margin:0" onclick="savePoiAsStore()">存这个店</button>' +
+    '<button class="btn ghost" style="margin:0" onclick="renameStore()">改名</button></div>';
+  box.innerHTML = h;
+  refreshFrameUI();
+}
+function savePoiAsStore() {
+  var poi = ($("poi").value || CFG.poi || "").trim();
+  if (!poi) return toast("先填或读一个店铺号");
+  addStore(poi);
+}
+function switchStore(poi) {
+  if (String(poi) === String(CFG.poi)) return;
+  CFG.poi = String(poi); $("poi").value = CFG.poi; setCfg("poi", CFG.poi);
+  DETAIL = null; CUR = null; SEL = null; BATCHSET = {};
+  PROD = []; PICS = { mains: [], details: [] };
+  FRAME = null;
+  BULKQ = []; BULKGRP = {}; BULKMODE = false;
+  loadCachedProds();
+  renderStores(); renderList(); renderBatchList();
+  renderBulkGroups(); if ($("bPick")) $("bPick").textContent = "还没开始配图";
+  refreshBulkFrameBtn();
+  refreshFrameUI();
+  if (!frameReady()) toast("这个店还没设边框，套框前先去「设置」选一张");
+  if (!PROD.length) { toast("切到店铺 " + poi + "，点「刷新商品库」拉商品"); }
+  else toast("已切到店铺 " + poi + "（缓存 " + PROD.length + " 个）");
+}
+function renameStore() {
+  var s = storeByPoi(CFG.poi);
+  if (!s) return toast("先把当前店铺存成档案");
+  var n = prompt("给这个店起个名字（自己认得出就行）", s.name);
+  if (n == null) return;
+  n = String(n).trim(); if (!n) return;
+  s.name = n; saveStores(); renderStores(); toast("已改名");
+}
+function switchAccount() {
+  if (!confirm("换账号登录？\n会先清掉当前登录（等真清完才开登录页），然后用另一个美团账号登录；商品按店铺分开存，旧店的数据不会丢。")) return;
+  NEED_POI = 1;
+  setLogin(false);
+  accShow("换账号：正在清旧登录，清完会打开登录页…");
+  callNative("switchAcc", "", "");
+}
+
+/* ---------- 换账号进度条（读不到店铺号时给出手动兜底） ---------- */
+function accShow(t) { $("accTxt").textContent = t; $("accBar").className = ""; }
+function accHide() { $("accBar").className = "hide"; }
+function accRetry() { accShow("正在重新读店铺号…（最多等 20 秒）"); guessPoi(); }
+function accManual() {
+  var v = prompt("填新账号的店铺号（wmPoiId，纯数字）：\n不知道就先去美团后台点一次「商品列表」，再回来点「重试读店铺号」。", CFG.poi || "");
+  if (v == null) return;
+  v = String(v).replace(/[^0-9]/g, "");
+  if (!v) return toast("没填数字");
+  CFG.poi = v; $("poi").value = v; setCfg("poi", v); addStore(v);
+  accShow("已用店铺号 " + v + "，正在拉商品…");
+  loadProducts(true);
+  setTimeout(function () { if (PROD.length) { accHide(); } }, 2500);
+}
+/* 原生回报换账号进度：wait=清登录 / login=等登录 / retry=验证中 / fail=读不到 / ok=成功 */
+window.__switchStage = function (stage, msg) {
+  if (stage === "ok") { accHide(); return; }
+  if (!msg) return;
+  accShow(msg);
+};
+
+var NEED_POI = 0;
+function doLogin() { callNative("login", "", ""); }
+function logout() {
+  callNative("logout", "", ""); setLogin(false); accHide(); toast("已清登录状态");
+}
+async function guessPoi() {
+  var last = "";
+  for (var i = 0; i < 4; i++) {
+    try {
+      var p = await api("poi", []);
+      if (p) {
+        CFG.poi = String(p); $("poi").value = CFG.poi; setCfg("poi", CFG.poi);
+        addStore(CFG.poi);
+        accShow("读到店铺号 " + p + "，正在拉商品…");
+        toast("店铺号 " + p + "（已存档案）");
+        if (NEED_POI) { NEED_POI = 0; }
+        loadProducts(true);
+        setTimeout(function () { if (PROD.length) accHide(); }, 3000);
+        return;
+      }
+      last = "没读到店铺号";
+    } catch (e) { last = String(e.message || e); }
+    await sleep(600);
+  }
+  toast(last || "没读到");
+  accShow("没自动读到店铺号：" + (last || "") + "。可以先去后台点一次「商品列表」，再点「重试读店铺号」；或者直接「手动填店铺号」。");
+}
+
+/* ---------- 导航 ---------- */
+var CUR_TAB = 1;
+function tab(n) {
+  CUR_TAB = n;
+  $("t1").className = n === 1 ? "on" : ""; $("t2").className = n === 2 ? "on" : "";
+  $("t3").className = n === 3 ? "on" : ""; $("t4").className = n === 4 ? "on" : "";
+  $("p1").className = "wrap" + (n === 1 ? "" : " hide");
+  $("p2").className = "wrap" + (n === 2 ? "" : " hide");
+  $("p3").className = "wrap" + (n === 3 ? "" : " hide");
+  $("p4").className = "wrap" + (n === 4 ? "" : " hide");
+  if (n === 2) { renderBatchList(); renderBulkGroups(); refreshBulkFrameBtn(); }
+  window.scrollTo(0, 0);
+}
+function jumpUpload() {
+  if (CUR) { SEL = CUR; showCur(); }
+  closeSheet(); tab(3);
+  if (SEL) { $("goBtn").disabled = !PICKED.length; }
+}
+/* 返回键：界面先自己处理，处理不了才算退出 */
+window.__back = function () {
+  try {
+    if (VZ.on) { vClose(); return "1"; }
+    if ($("phSheet") && $("phSheet").className.indexOf("on") >= 0) { closePh(); return "1"; }
+    if ($("sheet") && $("sheet").className.indexOf("on") >= 0) { closeSheet(); return "1"; }
+    if ($("p3q") && $("p3q").value) { $("p3q").value = ""; $("p3hits").innerHTML = ""; return "1"; }
+    if (CUR_TAB !== 1) { tab(1); return "1"; }
+  } catch (e) { }
+  return "0";
+};
+window.__onLogin = function (ok, newPoi) {
+  setLogin(!!ok);
+  if (!ok) return;
+  /* 探活时如果发现当前账号的店铺号跟存的不一样（换账号了），直接切过去 */
+  if (newPoi) {
+    newPoi = String(newPoi);
+    if (newPoi !== String(CFG.poi)) {
+      CFG.poi = newPoi; $("poi").value = newPoi; setCfg("poi", CFG.poi);
+      addStore(newPoi);
+      DETAIL = null; PICS = { mains: [], details: [] };
+      FRAME = null;
+      refreshFrameUI();
+      toast("已切到店铺 " + newPoi);
+    }
+  }
+  /* 换账号流程：再确认一次店铺号，然后按新店拉商品 */
+  if (NEED_POI) {
+    NEED_POI = 0;
+    accShow("登录成功，正在读新店的店铺号…");
+    setTimeout(async function () {
+      var p = "";
+      for (var i = 0; i < 3; i++) {
+        try { p = await api("poi", []); } catch (e) { p = ""; }
+        if (p) break;
+        await sleep(800);
+      }
+      if (p) {
+        p = String(p);
+        if (p !== String(CFG.poi)) {
+          CFG.poi = p; $("poi").value = p; setCfg("poi", p); addStore(p);
+          DETAIL = null; PICS = { mains: [], details: [] };
+          FRAME = null;
+          refreshFrameUI();
+        }
+        accShow("已切到店铺 " + p + "，正在拉这个店的商品…");
+        toast("已切到店铺 " + p);
+        loadProducts(true);
+      } else {
+        accShow("登录成功，但没自动读到新店店铺号。先去美团后台点一次「商品列表」，再点「重试读店铺号」；或直接「手动填店铺号」。");
+        toast("没读到店铺号：点提示条里的按钮");
+      }
+    }, 600);
+    return;
+  }
+  accHide();
+  /* 有缓存且不旧：直接用缓存，不再重拉一遍（2372 个商品要 1 分多钟），但会秒查一次新品 */
+  var fresh = CACHE_T && (Date.now() - CACHE_T < 60 * 60 * 1000);
+  if (PROD.length && fresh) {
+    renderStores(); renderList(); renderBatchList(); loadTags();
+    $("cnt").textContent = "共 " + PROD.length + " 个 · 本地缓存（" + agoText(CACHE_T) + " 更新）· 要最新点「刷新商品库」";
+    autoCheck();
+    return;
+  }
+  loadProducts(false);
+};
+
+(function init() {
+  loadCfg();
+  loadReal();
+  loadStores();
+  setBatch(CFG.batch || "0");
+  refreshStatus();
+  /* 先把上次的商品秒出来 */
+  var nCache = loadCachedProds();
+  if (nCache) {
+    setLogin(true);
+    renderList(); renderBatchList();
+    $("cnt").textContent = "本地缓存 " + nCache + " 个商品（" + agoText(CACHE_T) + "）· 需要最新数据点「刷新商品库」";
+  }
+  var logged = callNative("logged", "", "");
+  var isIn = (logged === "1" || logged === 1);
+  setLogin(isIn);
+  if (isIn) {
+    var fresh = CACHE_T && (Date.now() - CACHE_T < 60 * 60 * 1000);
+    if (!nCache || !fresh) loadProducts(false);
+    else { loadTags(); autoCheck(); }
+  } else tab(1);
+  renderStores();
+  setInterval(refreshStatus, 4000);
+  /* 手势：相册按住滑选 / 详情图长按拖动排序 */
+  try {
+    var g = $("phGrid");
+    g.addEventListener("touchstart", phDown, false);
+    g.addEventListener("touchmove", phMove, false);
+    g.addEventListener("touchend", phUp, false);
+    g.addEventListener("touchcancel", phUp, false);
+    ["dMains", "dDets"].forEach(function (id) {
+      var box = $(id);
+      box.addEventListener("touchstart", picTouchStart, false);
+      box.addEventListener("touchmove", picTouchMove, false);
+      box.addEventListener("touchend", picTouchEnd, false);
+      box.addEventListener("touchcancel", picTouchEnd, false);
+      box.addEventListener("contextmenu", function (ev) { ev.preventDefault(); return false; }, false);
+    });
+    g.addEventListener("contextmenu", function (ev) { ev.preventDefault(); return false; }, false);
+    var vw = $("viewer");
+    vw.addEventListener("touchstart", vStart, false);
+    vw.addEventListener("touchmove", vMove, { passive: false });
+    vw.addEventListener("touchend", vEnd, false);
+    vw.addEventListener("touchcancel", vEnd, false);
+  } catch (e) { }
+  /* 预热相册缩略图：等界面闲下来先把最近 40 张处理好，打开选图就是秒开 */
+  setTimeout(function () { try { callNative("phList", "40", ""); } catch (e) { } }, 4000);
+})();
+</script>
+</body>
+</html>
