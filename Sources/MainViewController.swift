@@ -790,8 +790,11 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     }
 
     func accDeviceName() -> String {
+        if let saved = UserDefaults.standard.string(forKey: "acc_device_name"), !saved.isEmpty { return saved }
         let n = "\(UIDevice.current.model) \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
-        return n.trimmingCharacters(in: .whitespacesAndNewlines)
+        let out = n.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !out.isEmpty { UserDefaults.standard.set(out, forKey: "acc_device_name") }
+        return out
     }
 
     func b64u(_ s: String) -> Data? {
@@ -1106,7 +1109,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                 do {
                     let (code, data) = try s.accHttpRequest(method: "GET", path: "/api/app/version", body: nil)
                     if code == 200, let u = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
-                        out = u; ok = boolVal(u["ok"])
+                        out = u; ok = s.boolVal(u["ok"])
                     } else {
                         out = ["ok": false, "message": "检查更新失败（HTTP \(code)）"]
                     }
@@ -1115,7 +1118,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                 }
             } else {
                 out = s.accDoRequest(act, p)
-                ok = boolVal(out["ok"])
+                ok = s.boolVal(out["ok"])
             }
             var outJson = "{}"
             if let d = try? JSONSerialization.data(withJSONObject: out, options: []),
