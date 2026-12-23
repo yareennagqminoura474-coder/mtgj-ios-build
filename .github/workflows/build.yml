@@ -13,7 +13,9 @@ jobs:
 
       - name: 生成 Xcode 工程
         run: |
-          brew install xcodegen
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q -o /tmp/xcodegen.zip -d /tmp
+          sudo /tmp/xcodegen/install.sh
           xcodegen generate
 
       - name: 编译（不签名）
