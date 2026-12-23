@@ -183,6 +183,8 @@
             try { phPaint(); refreshBulkHead(); } catch (e3) { }
             toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx0)) || nx0)).slice(0, 14) + '（点卡片「选主图」继续）');
           } else {
+            var curInQ = (BULKMODE && BULKQ.length && BULKQI < BULKQ.length) ? String(BULKQ[BULKQI]) : '';
+            if (!det && curInQ && curInQ === spu) { BULKSIDE = 'detail'; preselectSide(spu, 'detail'); }
             savePipeState();
             try { phPaint(); refreshBulkHead(); } catch (e4) { }
             toast('这组' + (det ? '详情图' : '主图') + '改成 ' + its.length + ' 张，正在后台上传');
