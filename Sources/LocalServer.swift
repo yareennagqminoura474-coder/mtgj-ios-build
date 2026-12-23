@@ -105,16 +105,29 @@ final class LocalServer {
         }
         if let qi = path.firstIndex(of: "?") { path = String(path[..<qi]) }
         if path == "/" { path = "/app.html" }
-        let name = path.hasPrefix("/") ? String(path.dropFirst()) : path
-        let ns = name as NSString
         var body = Data("not found".utf8)
         var code = "404 Not Found"
         var ctype = "text/plain; charset=utf-8"
-        if let u = Bundle.main.url(forResource: ns.deletingPathExtension, withExtension: ns.pathExtension),
-           let d = try? Data(contentsOf: u) {
-            body = d
-            code = "200 OK"
-            ctype = LocalServer.mime(name)
+        if path.hasPrefix("/fs/") {
+            /* 本地存档图：Documents 下的文件通过同源 http 给界面显示（Canvas 不跨域） */
+            let rawRel = String(path.dropFirst(4))
+            let rel = rawRel.removingPercentEncoding ?? rawRel
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].standardizedFileURL
+            let full = docs.appendingPathComponent(rel).standardizedFileURL
+            if full.path.hasPrefix(docs.path + "/"), let d = try? Data(contentsOf: full) {
+                body = d
+                code = "200 OK"
+                ctype = LocalServer.mime(full.lastPathComponent)
+            }
+        } else {
+            let name = path.hasPrefix("/") ? String(path.dropFirst()) : path
+            let ns = name as NSString
+            if let u = Bundle.main.url(forResource: ns.deletingPathExtension, withExtension: ns.pathExtension),
+               let d = try? Data(contentsOf: u) {
+                body = d
+                code = "200 OK"
+                ctype = LocalServer.mime(name)
+            }
         }
         let head = "HTTP/1.1 \(code)\r\nContent-Type: \(ctype)\r\nContent-Length: \(body.count)\r\n" +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n"

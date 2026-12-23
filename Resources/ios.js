@@ -6,11 +6,204 @@
       window.webkit.messageHandlers.mtgj.postMessage({ fn: fn, a: a == null ? '' : String(a), b: b == null ? '' : String(b) });
     } catch (e) { }
   }
+  function jparse(s, d) {
+    try { var o = JSON.parse(s || ''); return (o && typeof o === 'object') ? o : d; } catch (e) { return d; }
+  }
+  var FS = window.__IOS_FS || '';
+  var LIB = jparse(window.__IOS_LIB, {});
+  var BACK = jparse(window.__IOS_BACKUP, { main: [], detail: [] });
+  if (!BACK.main) BACK.main = [];
+  if (!BACK.detail) BACK.detail = [];
+  function bkCounts(arr) {
+    var m = {};
+    (arr || []).forEach(function (x) { if (x) m[String(x.code)] = parseInt(x.n, 10) || 0; });
+    return m;
+  }
+  var BKM = bkCounts(BACK.main), BKD = bkCounts(BACK.detail);
+  var DETFILES = jparse(window.__IOS_DETFILES, {});
+  function mkBk(m) {
+    return Object.keys(m).map(function (k) { return { code: k, n: m[k] }; }).filter(function (x) { return x.n > 0; })
+      .sort(function (a, b) { return a.code < b.code ? -1 : 1; });
+  }
+  function fsUrl(sub, code, fn) {
+    return FS + '/' + encodeURIComponent(sub) + '/' + encodeURIComponent(code) + '/' + encodeURIComponent(fn);
+  }
+  function posOf(name, prefix) {
+    var m = String(name || '').match(new RegExp('^' + prefix + '(\\d+)', 'i'));
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function libList(code) {
+    code = String(code || '');
+    var a = LIB[code];
+    if (!a || !a.length) return [];
+    return a.slice().sort(function (x, y) { return (x.pos || 0) - (y.pos || 0); });
+  }
+
+  /* ---------- 压缩包：纯 JS 解压（iOS 没有安卓的 zip 解压桥） ---------- */
+  function u8decodeName(bytes, utf8Flag) {
+    if (utf8Flag) { try { return new TextDecoder('utf-8').decode(bytes); } catch (e) { } }
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { }
+    try { return new TextDecoder('gb18030').decode(bytes); } catch (e2) { }
+    try { return new TextDecoder('gbk').decode(bytes); } catch (e3) { }
+    var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return s;
+  }
+  function inflateRaw(u8) {
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('系统版本太旧，不支持在 iPad 上解压（需要 iOS 16.4+）'));
+    try {
+      var ds = new DecompressionStream('deflate-raw');
+      var stream = new Blob([u8]).stream().pipeThrough(ds);
+      return new Response(stream).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+    } catch (e) { return Promise.reject(new Error('系统不支持解压 deflate：' + (e.message || e))); }
+  }
+  function dosMs(dt, dd) {
+    try {
+      if (!dt && !dd) return Date.now();
+      var sec = (dt & 31) * 2, min = (dt >> 5) & 63, hour = (dt >> 11) & 31;
+      var day = dd & 31, mon = ((dd >> 5) & 15) - 1, year = ((dd >> 9) & 127) + 1980;
+      var t = new Date(year, mon, day, hour, min, sec).getTime();
+      return (isNaN(t) || t <= 0) ? Date.now() : t;
+    } catch (e) { return Date.now(); }
+  }
+  async function unzipOne(file, idx, room, out) {
+    var buf = await file.arrayBuffer();
+    var u8 = new Uint8Array(buf), dv = new DataView(buf);
+    var eocd = -1, minI = Math.max(0, u8.length - 65557);
+    for (var i = u8.length - 22; i >= minI; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('打不开压缩包（不是 zip 或文件坏了）');
+    var total = dv.getUint16(eocd + 10, true);
+    var p = dv.getUint32(eocd + 16, true);
+    var got = 0;
+    for (var n = 0; n < total && got < room; n++) {
+      if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) break;
+      var flags = dv.getUint16(p + 8, true);
+      var method = dv.getUint16(p + 10, true);
+      var dt = dv.getUint16(p + 12, true), dd = dv.getUint16(p + 14, true);
+      var compSize = dv.getUint32(p + 20, true), uncomp = dv.getUint32(p + 24, true);
+      var nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      var lo = dv.getUint32(p + 42, true);
+      var nmBytes = u8.subarray(p + 46, p + 46 + nl);
+      p = p + 46 + nl + el + cl;
+      var nm = u8decodeName(nmBytes, !!(flags & 0x800)).replace(/\\/g, '/');
+      if (!nm || nm.charAt(nm.length - 1) === '/') continue;
+      var low = nm.toLowerCase();
+      if (low.indexOf('__macosx/') === 0 || low.indexOf('/__macosx/') >= 0) continue;
+      var base0 = nm.substring(nm.lastIndexOf('/') + 1);
+      if (!base0 || base0.charAt(0) === '.' || base0.charAt(0) === '~') continue;
+      var dot = base0.lastIndexOf('.');
+      var ext = dot >= 0 ? base0.substring(dot + 1).toLowerCase() : '';
+      if (!(ext === 'jpg' || ext === 'jpeg' || ext === 'png')) continue;
+      if (compSize === 0xffffffff || uncomp === 0xffffffff) continue;
+      if (lo + 30 > u8.length || dv.getUint32(lo, true) !== 0x04034b50) continue;
+      var lnl = dv.getUint16(lo + 26, true), lel = dv.getUint16(lo + 28, true);
+      var ds = lo + 30 + lnl + lel;
+      if (ds + compSize > u8.length) continue;
+      var comp = u8.subarray(ds, ds + compSize), raw = null;
+      if (method === 0) raw = comp;
+      else if (method === 8) raw = await inflateRaw(comp);
+      else continue;
+      var mime = ext === 'png' ? 'image/png' : 'image/jpeg';
+      var blob = new Blob([raw], { type: mime });
+      out.push({ name: base0, file: URL.createObjectURL(blob), ms: dosMs(dt, dd), size: raw.length, _zip: idx });
+      got++;
+    }
+    if (got === 0) {
+      /* 可能是空包或者只有非图片文件，不算错误，交给上层判断 */
+    }
+    return got;
+  }
+  function pickZipJS(tok) {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.zip,application/zip'; inp.multiple = true;
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    var done = false;
+    function finish(ok, payload) {
+      if (done) return; done = true;
+      try { window.__zipPicked && window.__zipPicked(tok, ok, payload); } catch (e) { }
+      setTimeout(function () { try { inp.remove(); } catch (e) { } }, 200);
+    }
+    inp.addEventListener('change', async function () {
+      var fs = Array.prototype.slice.call(inp.files || []);
+      if (!fs.length) { finish(0, ''); return; }
+      var items = [], zips = [], errs = [];
+      for (var i = 0; i < fs.length; i++) {
+        if (items.length >= 400) break;
+        try {
+          var before = items.length;
+          await unzipOne(fs[i], i, 400 - items.length, items);
+          zips.push(fs[i].name || ('压缩包' + (i + 1)));
+        } catch (e) {
+          errs.push((fs[i].name || ('压缩包' + (i + 1))) + '：' + String((e && e.message) || e));
+        }
+      }
+      var root = { zip: zips.length ? zips[0] : '', zips: zips, items: items, n: items.length, errs: errs };
+      finish(1, JSON.stringify(root));
+    });
+    window.addEventListener('focus', function onf() {
+      window.removeEventListener('focus', onf);
+      setTimeout(function () { if (!done) finish(0, ''); }, 900);
+    });
+    inp.click();
+  }
+
+  /* ---------- 相册：iOS 用系统选择器替代应用内相册网格 ---------- */
+  function iosBulkPick() {
+    if (typeof BULKMODE === 'undefined' || !BULKMODE) { try { pickFor('single'); } catch (e) { } return; }
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var fs = Array.prototype.slice.call(inp.files || []);
+      try { inp.remove(); } catch (e) { }
+      if (!fs.length) return;
+      try {
+        var spu = String(BULKQ[BULKQI]), side = BULKSIDE, det = side === 'detail', cap = bkCap();
+        if (fs.length > cap) toast((det ? '详情图' : '主图') + '最多 ' + cap + ' 张，已取前 ' + cap + ' 张');
+        var its = fs.slice(0, cap).map(function (f, i) {
+          var u = URL.createObjectURL(f);
+          return { id: 'ios:' + Date.now() + ':' + i, pid: 'ios', t: u, full: u, lib: u, path: '', name: f.name || ('图片' + (i + 1)) };
+        });
+        sideGrp(side)[spu] = its;
+        BULKSTAT[statKey(spu, side)] = 'ready'; delete BULKERR[statKey(spu, side)];
+        bulkQueueSide(spu, side);
+        if (!det) {
+          BULKSIDE = 'detail'; preselectSide(spu, 'detail'); savePipeState();
+          try { phPaint(); refreshBulkHead(); } catch (e1) { }
+          toast('主图 ' + its.length + ' 张已提交（后台在传）；接着选详情图，选好点「上传详情图并下一个」');
+        } else {
+          BULKSIDE = 'main'; BULKQI++;
+          if (BULKQI >= BULKQ.length) { try { bulkFinish(); } catch (e2) { } return; }
+          var nx = String(BULKQ[BULKQI]);
+          savePipeState(); preselectSide(nx, 'main');
+          try { phPaint(); refreshBulkHead(); } catch (e3) { }
+          toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx)) || nx)).slice(0, 14));
+        }
+        renderBulkGroups(); renderBatchList(); bulkPickSummary();
+      } catch (e) { toast('选图出错：' + String((e && e.message) || e)); }
+    });
+    inp.click();
+  }
+  function patchOpenPh() {
+    if (typeof window.openPh === 'function' && !window.__IOS_PH) {
+      window.__IOS_PH = 1;
+      window.openPh = function (kind) {
+        if (kind === 'bulk') { try { iosBulkPick(); } catch (e) { } return; }
+        try { pickFor(kind === 'main' || kind === 'mainraw' || kind === 'detail' ? kind : 'single'); } catch (e) { }
+      };
+    }
+    if (!window.__IOS_PH) setTimeout(patchOpenPh, 250);
+  }
+  if (document.readyState !== 'loading') setTimeout(patchOpenPh, 0);
+  else document.addEventListener('DOMContentLoaded', function () { setTimeout(patchOpenPh, 0); });
+
   window.MTGJ = {
     platform: 'ios',
     cfg: function () { return window.__IOS_CFG || '{}'; },
     ver: function () { return window.__IOS_VER || 'iOS 版'; },
-    status: function () { return window.__IOS_STATUS || '{}'; },
+    verCode: function () { return '999999'; },
+    status: function () { return window.__IOS_STATUS || '{"ready":false,"probe":false,"login":0,"url":""}'; },
     logged: function () { return window.__IOS_LOGGED || '0'; },
     setCfg: function (j) { post('setCfg', j, ''); },
     toast: function (m) { post('toast', m, ''); },
@@ -29,17 +222,109 @@
     openPdd: function (kw) { post('openPdd', kw, ''); return '1'; },
     pddImg: function (url, id) { post('pddImg', url, id || ''); },
     pddFile: function (p, id) { post('pddFile', p, id || ''); },
-    phList: function () { return '{"items":[]}'; },
-    phFull: function () { return ''; }
+
+    /* ---------- 账号授权桥 ---------- */
+    accState: function () { return window.__IOS_ACC || '{"ok":false,"valid":false,"loggedIn":false,"status":"nologin","message":"授权状态读取失败"}'; },
+    accServer: function () { return window.__IOS_ACC_SERVER || 'https://124.221.18.143'; },
+    accSetServer: function (s) {
+      var v = String(s == null ? '' : s).trim();
+      if (v.length > 0) {
+        if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
+        while (v.length && v.charAt(v.length - 1) === '/') v = v.slice(0, -1);
+        window.__IOS_ACC_SERVER = v;
+        post('accSetServer', v, '');
+      }
+      return window.__IOS_ACC_SERVER || 'https://124.221.18.143';
+    },
+    accLogout: function () {
+      post('accLogout', '', '');
+      window.__IOS_ACC = '{"ok":true,"valid":false,"loggedIn":false,"status":"nologin","message":"请用手机号登录账号"}';
+      return '1';
+    },
+    accAsync: function (reqJson, id) { post('accAsync', reqJson || '{}', String(id == null ? '0' : id)); },
+    accOpenAdmin: function () { post('accOpenAdmin', '', ''); return '1'; },
+    accOpenUrl: function (u) { post('accOpenUrl', u, ''); return '1'; },
+
+    /* ---------- 备份 / 商品库 ---------- */
+    saveRaw: function (code, name, b64, extra) {
+      code = String(code || '').replace(/[^0-9A-Za-z_-]/g, '').slice(0, 48) || 'UNKNOWN';
+      name = String(name || 'img').replace(/[\\\/:*?"<>|]/g, '_');
+      var isDet = /^XD/i.test(name);
+      var sub = isDet ? '无框详情图' : '无框原图';
+      var fn = name + '.jpg';
+      var u = fsUrl(sub, code, fn);
+      if (isDet) {
+        var dset = DETFILES[code] || (DETFILES[code] = {});
+        if (!dset[fn]) { dset[fn] = 1; if (!BKD[code]) BKD[code] = 0; BKD[code]++; }
+      } else {
+        var arr = LIB[code] || (LIB[code] = []);
+        var pos = posOf(name, 'ZS');
+        var ex = null; for (var i = 0; i < arr.length; i++) if (arr[i].name === fn) { ex = arr[i]; break; }
+        if (ex) { ex.file = u; ex.pos = pos; ex.size = Math.round(String(b64 || '').length * 0.75); }
+        else {
+          arr.push({ name: fn, file: u, pos: pos, size: Math.round(String(b64 || '').length * 0.75), ms: Date.now() });
+          if (!BKM[code]) BKM[code] = 0;
+          BKM[code]++;
+        }
+        if (!arr.length) { /* 空数组时上面的 if 不会进，但保险 */ if (!BKM[code]) BKM[code] = 0; BKM[code]++; }
+        arr.sort(function (a, b) { return (a.pos || 0) - (b.pos || 0); });
+      }
+      post('saveRaw', JSON.stringify({ code: code, name: name, b64: b64, sub: sub }), '');
+      return '下载/美团商品管家/' + sub + '/' + code + '/' + fn;
+    },
+    libPhotos: function (code) {
+      var items = libList(code);
+      return JSON.stringify({ ok: items.length ? 1 : 0, items: items });
+    },
+    libThumbs: function (code) {
+      var items = libList(code);
+      return JSON.stringify({ ok: items.length ? 1 : 0, items: items });
+    },
+    libCount: function (code) { return JSON.stringify({ n: libList(code).length }); },
+    backupStats: function () { return JSON.stringify({ main: mkBk(BKM), detail: mkBk(BKD) }); },
+    backupDel: function (code, kind) {
+      code = String(code || '');
+      var isDet = kind === 'detail';
+      var m = isDet ? BKD : BKM;
+      var n = m[code] || 0;
+      if (m[code]) { delete m[code]; }
+      if (!isDet) { delete LIB[code]; }
+      post('backupDel', code, isDet ? 'detail' : 'main');
+      return String(n);
+    },
+    migrateDetail: function () { return '0'; },
+
+    /* ---------- 失败清单 / 压缩包失败存档 ---------- */
+    bulkFailSave: function (fn, b64) {
+      post('failSave', JSON.stringify({ kind: 'bulk', key: String(fn || 'img.jpg'), b64: b64 }), '');
+      return String(fn || 'img.jpg');
+    },
+    bulkFailTxt: function (fn, txt) {
+      post('failTxt', JSON.stringify({ kind: 'bulk', key: String(fn || '失败.txt'), text: String(txt || '') }), '');
+      return '1';
+    },
+    zbFailSave: function (runTag, fn, b64) {
+      post('failSave', JSON.stringify({ kind: 'zip', key: String(runTag || 'run'), name: String(fn || 'img.jpg'), b64: b64 }), '');
+      return String(fn || 'img.jpg');
+    },
+    zbFailTxt: function (runTag, fn, txt) {
+      post('failTxt', JSON.stringify({ kind: 'zip', key: String(runTag || 'run'), name: String(fn || '失败清单.txt'), text: String(txt || '') }), '');
+      return '1';
+    },
+
+    /* ---------- 压缩包 ---------- */
+    pickZip: function (token) { try { pickZipJS(String(token || '')); } catch (e) { try { window.__zipPicked && window.__zipPicked(token, 0, String((e && e.message) || e)); } catch (e2) { } } },
+
+    /* ---------- 相册 / 系统能力（iOS 降级项） ---------- */
+    phList: function () { return '{"perm":0,"more":0,"items":[]}'; },
+    phFull: function () { return ''; },
+    phHashes: function () { return '{}'; },
+    prefetch: function () { return ''; },
+    split: function () { return '0'; },
+    getJump: function () { return '0'; },
+    setJump: function () { return '0'; },
+    canAllFiles: function () { return '1'; },
+    openAllFiles: function () { return '0'; },
+    deletePaths: function () { return '0'; }
   };
-  /* iPad 版：把「最近照片」直接换成系统相册多选（选完照样按点选顺序套框上传） */
-  function patch() {
-    if (typeof window.openPh === 'function' && !window.__IOS_PH) {
-      window.__IOS_PH = 1;
-      window.openPh = function (kind) { try { pickFor(kind || 'single'); } catch (e) { } };
-    }
-    if (!window.__IOS_PH) setTimeout(patch, 300);
-  }
-  document.addEventListener('DOMContentLoaded', function () { setTimeout(patch, 0); });
-  if (document.readyState !== 'loading') setTimeout(patch, 0);
 })();

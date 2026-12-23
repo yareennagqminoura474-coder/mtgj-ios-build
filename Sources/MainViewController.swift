@@ -1,14 +1,20 @@
 import UIKit
 import WebKit
+import Security
+import CryptoKit
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 1.6.1 · iPad UA + 自动回正错误页"
+    static let VER = "iOS 2.0 · 与安卓 5.76 功能对齐（iPad UA）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
     // 用户实测：iPad 上用 QQ 浏览器切「iPad UA」才能进商家后台；Android/桌面 UA 都会落到无权限页
     static let UA = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+
+    static let ACC_PUB_N = "AKlT8wl1lKFxjG99d0T7u3KNJxM9PVC6fOcsTuolRA/6L/LGg15/+23jAEIqNwo0hoKZRZNZGkULUG21RmaYm+U6HrpQh5fgKAXSWdUj3TXd8KAvqYiXkRmS8F2RL3o8qV9BXY7YZ5+SQHgTf2RQpxVqc0hOgi8drnBBhCX5RT8bd33pmbBHjOn8pBBum2dM/mJ3Dmzso02Pjby2KfQ5gn/jUFZY/apCjxkKAv3VqCydmV4xt4fphAwZ5G2eb6FBBqyzRytCjWVwU/hlqUnOdCKcoYHz3NXGN1CPaBaAxxmNZ85M4PetAh1o34HhCJRBhS28I8g46mwNb28OnzjDcLE="
+    static let ACC_PUB_E = "AQAB"
+    static let ACC_DEFAULT_SERVER = "https://124.221.18.143"
 
     static let supportJS = """
     window.MTGJ2 = { res: function (kind, a, ok, payload) {
@@ -39,16 +45,20 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     var errorReloadPending = false
     var lastCsv: URL?
     var statusTimer: Timer?
+    var localPort: UInt16 = 0
+    private var accURLSession: URLSession?
 
     // MARK: - 生命周期
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(white: 0.97, alpha: 1)
+        localPort = LocalServer.shared.start()
+        ensureBackupDirs()
+        migrateBackups()
         buildWebViews()
         buildLoginBar()
-        let p = LocalServer.shared.start()
-        if p > 0, let u = URL(string: "http://127.0.0.1:\(p)/app.html") {
+        if localPort > 0, let u = URL(string: "http://127.0.0.1:\(localPort)/app.html") {
             wv1.load(URLRequest(url: u))
         } else {
             toast("本地服务没起来：\(LocalServer.shared.lastError)")
@@ -64,6 +74,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     @objc func onResume() {
         wv1.evaluateJavaScript("window.__resume && window.__resume();", completionHandler: nil)
         pushState()
+        pushAccToJS()
     }
 
     override func viewDidLayoutSubviews() {
@@ -121,13 +132,13 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         loginBar.autoresizingMask = [.flexibleWidth]
 
         let back = UIButton(type: .system)
-        back.setTitle("← 回 App", for: .normal)
-        back.frame = CGRect(x: 10, y: 10, width: 90, height: 34)
+        back.setTitle("‹ 返回", for: .normal)
+        back.frame = CGRect(x: 10, y: 10, width: 80, height: 34)
         back.addTarget(self, action: #selector(tapBack), for: .touchUpInside)
         loginBar.addSubview(back)
 
         let ok = UIButton(type: .system)
-        ok.setTitle("我已完成登录", for: .normal)
+        ok.setTitle("✓ 登好了", for: .normal)
         ok.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
         ok.backgroundColor = UIColor(red: 1, green: 0.36, blue: 0.55, alpha: 1)
         ok.setTitleColor(.white, for: .normal)
@@ -137,9 +148,9 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         ok.addTarget(self, action: #selector(tapLoginDone), for: .touchUpInside)
         loginBar.addSubview(ok)
 
-        loginTitle = UILabel(frame: CGRect(x: 106, y: 10, width: view.bounds.width - 244, height: 34))
-        loginTitle.text = "登录美团商家后台"
-        loginTitle.font = UIFont.systemFont(ofSize: 15, weight: .medium)
+        loginTitle = UILabel(frame: CGRect(x: 96, y: 10, width: view.bounds.width - 236, height: 34))
+        loginTitle.text = "登录美团商家后台（用你自己的账号）"
+        loginTitle.font = UIFont.systemFont(ofSize: 13, weight: .medium)
         loginTitle.textAlignment = .center
         loginTitle.autoresizingMask = [.flexibleWidth]
         loginBar.addSubview(loginTitle)
@@ -149,7 +160,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
 
     @objc func tapBack() {
         hideLogin()
-        toast("已回到 App，登录完再点「登录美团商家后台」里的「我已完成登录」")
+        toast("已回到 App")
     }
 
     @objc func tapLoginDone() {
@@ -159,7 +170,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         errorReloadPending = false
         hideLogin()
         toast("正在验证登录…")
-        js1("window.__switchStage && window.__switchStage('retry','已提交登录，正在验证并读店铺号…')")
+        js1("window.__switchStage && window.__switchStage('login','已提交登录，正在验证并读店铺号…')")
         syncAuthCookiesToYiyao { [weak self] in
             guard let s = self else { return }
             s.wv2.load(URLRequest(url: URL(string: MainViewController.API_PAGE)!))
@@ -244,7 +255,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             return
         }
         if loginShowing {
-            toast("还没验证通过：确认已登录，再点「我已完成登录」")
+            toast("还没验证通过：确认已登录，再点一次「我已完成登录」")
             js1("window.__switchStage && window.__switchStage('login','还没登录：请先在上面登录，再点「我已完成登录」')")
             return
         }
@@ -257,9 +268,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             return
         }
         js1("window.__onLogin && window.__onLogin(0,'')")
-        let why = payload.isEmpty ? "确认已登录后点「重试读店铺号」，或手动填店铺号" : "后端返回：\(payload)"
-        js1("window.__switchStage && window.__switchStage('fail',\(jsStr("读不到店铺号：\(why)")))")
-        toast("后台没连上：\(payload.isEmpty ? "请重试读店铺号或重新登录" : payload)")
+        js1("window.__switchStage && window.__switchStage('fail','读不到店铺号：确认已登录后点「重试读店铺号」，或手动填店铺号')")
+        toast("后台没连上：\(payload.isEmpty ? "点「重试读店铺号」或重新登录" : payload)")
     }
 
     func switchAccount() {
@@ -375,6 +385,11 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         switch fn {
         case "setCfg":
             UserDefaults.standard.set(a, forKey: "cfg")
+            if let d = a.data(using: .utf8),
+               let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+               let p = o["poi"] as? String, !p.isEmpty {
+                UserDefaults.standard.set(p, forKey: "poi")
+            }
             wv1.evaluateJavaScript("window.__IOS_CFG = \(jsStr(a));", completionHandler: nil)
         case "toast":
             toast(a)
@@ -413,22 +428,79 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         case "pddFile":
             sharePath(a)
         case "api":
+            guard accValidNow() else {
+                let m = accLockMessage()
+                if let d = a.data(using: .utf8),
+                   let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+                   let rid = o["id"] as? Int {
+                    replyWv1(kind: "api:\(rid)", ok: "0", payload: "账号授权失效：\(m)")
+                }
+                js1("window.__accLocked && window.__accLocked(\(jsStr(m)))")
+                return
+            }
             guard let d = a.data(using: .utf8),
                   let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
-            let rid = (o["id"] as? Int) ?? 0
+            let rid = intVal(o["id"])
             let name = (o["fn"] as? String) ?? ""
             let args = (o["args"] as? String) ?? "[]"
             runApi(kind: "api:\(rid)", fn: name, argsJSON: args)
         case "upload":
+            guard accValidNow() else {
+                let m = accLockMessage()
+                if let d = a.data(using: .utf8),
+                   let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+                    replyWv1(kind: "up:\(intVal(o["id"]))", ok: "0", payload: "账号授权失效：\(m)")
+                }
+                js1("window.__accLocked && window.__accLocked(\(jsStr(m)))")
+                return
+            }
             guard let d = a.data(using: .utf8),
                   let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
-            let rid = (o["id"] as? Int) ?? 0
+            let rid = intVal(o["id"])
             let b64 = (o["b64"] as? String) ?? ""
             let name = (o["name"] as? String) ?? "a.jpg"
             var argsJSON = "[]"
-            if let ad = try? JSONSerialization.data(withJSONObject: [b64, name], options: []),
+            if let ad = try? JSONSerialization.data(withJSONObject: [b64, name, "image/jpeg"], options: []),
                let s = String(data: ad, encoding: .utf8) { argsJSON = s }
             runApi(kind: "up:\(rid)", fn: "upload", argsJSON: argsJSON)
+
+        // ---- 账号授权 ----
+        case "accSetServer":
+            var v = a.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !v.isEmpty {
+                if !v.lowercased().hasPrefix("http://") && !v.lowercased().hasPrefix("https://") { v = "http://" + v }
+                while v.hasSuffix("/") { v.removeLast() }
+                UserDefaults.standard.set(v, forKey: "acc_server")
+            }
+            pushAccToJS()
+        case "accLogout":
+            accClearToken()
+            pushAccToJS()
+        case "accAsync":
+            handleAccAsync(reqJson: a, id: b)
+        case "accOpenAdmin":
+            if let u = URL(string: accServer() + "/admin") { UIApplication.shared.open(u, options: [:], completionHandler: nil) }
+        case "accOpenUrl":
+            var raw = a.trimmingCharacters(in: .whitespacesAndNewlines)
+            if raw.isEmpty { return }
+            if !raw.lowercased().hasPrefix("http://") && !raw.lowercased().hasPrefix("https://") {
+                if raw.hasPrefix("/") { raw = accServer() + raw }
+                else { raw = "https://" + raw }
+            }
+            if let u = URL(string: raw) { UIApplication.shared.open(u, options: [:], completionHandler: nil) }
+            else { toast("打不开这个链接：\(raw)") }
+
+        // ---- 本地备份 / 商品库 ----
+        case "saveRaw":
+            guard let d = a.data(using: .utf8),
+                  let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
+            saveRawFile(code: strVal(o["code"]), name: strVal(o["name"]), b64: strVal(o["b64"]), sub: strVal(o["sub"]))
+        case "backupDel":
+            deleteBackup(code: a, kind: b)
+        case "failSave":
+            handleFailSave(a)
+        case "failTxt":
+            handleFailTxt(a)
         default:
             break
         }
@@ -490,6 +562,573 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         wv1.evaluateJavaScript(code, completionHandler: nil)
     }
 
+    // MARK: - 本地备份 / 商品库
+
+    var docsDir: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    var mgRoot: URL { docsDir.appendingPathComponent("美团商品管家", isDirectory: true) }
+    var mainBackupDir: URL { mgRoot.appendingPathComponent("无框原图", isDirectory: true) }
+    var detailBackupDir: URL { mgRoot.appendingPathComponent("无框详情图", isDirectory: true) }
+    var fsBase: String { "http://127.0.0.1:\(localPort)/fs" }
+
+    func ensureBackupDirs() {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: mainBackupDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: detailBackupDir, withIntermediateDirectories: true)
+    }
+
+    func safeSeg(_ raw: String) -> String {
+        let bad = CharacterSet(charactersIn: "\\/:*?\"<>|")
+        var s = raw.components(separatedBy: bad).joined(separator: "_")
+        s = s.replacingOccurrences(of: "..", with: "_")
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return s
+    }
+
+    /// 旧版把 XD 详情图备份混在「无框原图」里：启动时自动挪到独立的「无框详情图」
+    func migrateBackups() {
+        let fm = FileManager.default
+        guard let codeDirs = try? fm.contentsOfDirectory(at: mainBackupDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
+        for cd in codeDirs {
+            guard (try? cd.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            guard let files = try? fm.contentsOfDirectory(at: cd, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { continue }
+            let code = cd.lastPathComponent
+            let dstDir = detailBackupDir.appendingPathComponent(code, isDirectory: true)
+            for f in files {
+                let n = f.lastPathComponent
+                if !n.uppercased().hasPrefix("XD") { continue }
+                try? fm.createDirectory(at: dstDir, withIntermediateDirectories: true)
+                let dst = dstDir.appendingPathComponent(n)
+                if fm.fileExists(atPath: dst.path) { try? fm.removeItem(at: dst) }
+                try? fm.moveItem(at: f, to: dst)
+            }
+        }
+    }
+
+    func fsURL(sub: String, code: String, file: String) -> String {
+        let allowed = CharacterSet.urlPathAllowed
+        let a = sub.addingPercentEncoding(withAllowedCharacters: allowed) ?? sub
+        let b = code.addingPercentEncoding(withAllowedCharacters: allowed) ?? code
+        let c = file.addingPercentEncoding(withAllowedCharacters: allowed) ?? file
+        return fsBase + "/" + a + "/" + b + "/" + c
+    }
+
+    func scanBackups() -> (lib: String, backup: String, detFiles: String) {
+        ensureBackupDirs()
+        let fm = FileManager.default
+        var libMap: [String: [[String: Any]]] = [:]
+        var mainStats: [[String: Any]] = []
+        var detStats: [[String: Any]] = []
+        var detFilesMap: [String: [String]] = [:]
+
+        if let codeDirs = try? fm.contentsOfDirectory(at: mainBackupDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for cd in codeDirs {
+                guard (try? cd.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                let code = cd.lastPathComponent
+                guard !code.isEmpty else { continue }
+                var items: [[String: Any]] = []
+                if let files = try? fm.contentsOfDirectory(at: cd, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey], options: [.skipsHiddenFiles]) {
+                    for f in files {
+                        let rv = try? f.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
+                        guard rv?.isRegularFile == true else { continue }
+                        let fn = f.lastPathComponent
+                        if fn.hasPrefix(".") { continue }
+                        let up = fn.uppercased()
+                        guard up.hasPrefix("ZS") || fn.lowercased().hasSuffix(".jpg") || fn.lowercased().hasSuffix(".jpeg") || fn.lowercased().hasSuffix(".png") else { continue }
+                        var pos = 0
+                        if let r = fn.range(of: "^ZS(\\d+)", options: .regularExpression) {
+                            let digits = fn[r].dropFirst(2)
+                            pos = Int(digits) ?? 0
+                        }
+                        let ms = Int((rv?.contentModificationDate?.timeIntervalSince1970 ?? Date().timeIntervalSince1970) * 1000)
+                        items.append([
+                            "name": fn,
+                            "file": fsURL(sub: "无框原图", code: code, file: fn),
+                            "pos": pos,
+                            "size": rv?.fileSize ?? 0,
+                            "ms": ms
+                        ])
+                    }
+                }
+                items.sort { a, b in
+                    let pa = intVal(a["pos"]), pb = intVal(b["pos"])
+                    if pa != pb { return pa < pb }
+                    return strVal(a["name"]) < strVal(b["name"])
+                }
+                if !items.isEmpty {
+                    libMap[code] = items
+                    mainStats.append(["code": code, "n": items.count])
+                }
+            }
+        }
+
+        if let codeDirs = try? fm.contentsOfDirectory(at: detailBackupDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for cd in codeDirs {
+                guard (try? cd.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                let code = cd.lastPathComponent
+                guard !code.isEmpty else { continue }
+                var names: [String] = []
+                if let files = try? fm.contentsOfDirectory(at: cd, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
+                    for f in files {
+                        let rv = try? f.resourceValues(forKeys: [.isRegularFileKey])
+                        guard rv?.isRegularFile == true else { continue }
+                        names.append(f.lastPathComponent)
+                    }
+                }
+                if !names.isEmpty {
+                    detStats.append(["code": code, "n": names.count])
+                    detFilesMap[code] = names
+                }
+            }
+        }
+        func jsonStr(_ obj: Any) -> String {
+            if let d = try? JSONSerialization.data(withJSONObject: obj, options: []),
+               let s = String(data: d, encoding: .utf8) { return s }
+            return "{}"
+        }
+        return (jsonStr(libMap),
+                jsonStr(["main": mainStats, "detail": detStats]),
+                jsonStr(detFilesMap))
+    }
+
+    func saveRawFile(code: String, name: String, b64: String, sub: String) {
+        let cd = safeSeg(code)
+        var nm = safeSeg(name)
+        if nm.lowercased().hasSuffix(".jpg") { nm = String(nm.dropLast(4)) }
+        guard !cd.isEmpty, !nm.isEmpty else { return }
+        var raw = b64
+        if let comma = raw.firstIndex(of: ","), raw.hasPrefix("data:") { raw = String(raw[raw.index(after: comma)...]) }
+        guard let data = Data(base64Encoded: raw, options: .ignoreUnknownCharacters), !data.isEmpty else { return }
+        let isDet = nm.uppercased().hasPrefix("XD") || sub == "无框详情图"
+        let base = isDet ? detailBackupDir : mainBackupDir
+        let dir = base.appendingPathComponent(cd, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: dir.appendingPathComponent(nm + ".jpg"), options: .atomic)
+        } catch {
+            toast("备份存盘失败：\(error.localizedDescription)")
+        }
+    }
+
+    func deleteBackup(code: String, kind: String) {
+        let cd = safeSeg(code)
+        guard !cd.isEmpty else { return }
+        let base = (kind == "detail") ? detailBackupDir : mainBackupDir
+        let dir = base.appendingPathComponent(cd, isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func handleFailSave(_ a: String) {
+        guard let d = a.data(using: .utf8),
+              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
+        let kind = strVal(o["kind"])
+        let key = safeSeg(strVal(o["key"]))
+        let name = safeSeg(strVal(o["name"]))
+        var b64 = strVal(o["b64"])
+        if let comma = b64.firstIndex(of: ","), b64.hasPrefix("data:") { b64 = String(b64[b64.index(after: comma)...]) }
+        guard let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), !data.isEmpty else { return }
+        let dir: URL
+        var fn: String
+        if kind == "zip" {
+            dir = mgRoot.appendingPathComponent("压缩包套框失败", isDirectory: true).appendingPathComponent(key.isEmpty ? "run" : key, isDirectory: true)
+            fn = name.isEmpty ? "img.jpg" : name
+        } else {
+            dir = mgRoot.appendingPathComponent("上传失败", isDirectory: true)
+            fn = key.isEmpty ? "img.jpg" : key
+        }
+        if !fn.lowercased().hasSuffix(".jpg") { fn += ".jpg" }
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: dir.appendingPathComponent(fn), options: .atomic)
+        } catch { }
+    }
+
+    func handleFailTxt(_ a: String) {
+        guard let d = a.data(using: .utf8),
+              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
+        let kind = strVal(o["kind"])
+        let key = safeSeg(strVal(o["key"]))
+        let name = safeSeg(strVal(o["name"]))
+        let text = strVal(o["text"])
+        let dir: URL
+        var fn: String
+        if kind == "zip" {
+            dir = mgRoot.appendingPathComponent("压缩包套框失败", isDirectory: true).appendingPathComponent(key.isEmpty ? "run" : key, isDirectory: true)
+            fn = name.isEmpty ? "失败清单.txt" : name
+        } else {
+            dir = mgRoot.appendingPathComponent("上传失败", isDirectory: true)
+            fn = key.isEmpty ? "失败.txt" : key
+        }
+        if !fn.lowercased().hasSuffix(".txt") { fn += ".txt" }
+        let body = "\u{FEFF}" + text
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try body.data(using: .utf8)?.write(to: dir.appendingPathComponent(fn), options: .atomic)
+        } catch { }
+    }
+
+    // MARK: - 账号授权（手机号登录 + RSA 令牌验签 + 联网心跳）
+
+    func accServer() -> String {
+        var s = (UserDefaults.standard.string(forKey: "acc_server") ?? MainViewController.ACC_DEFAULT_SERVER)
+        s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty { s = MainViewController.ACC_DEFAULT_SERVER }
+        while s.hasSuffix("/") { s.removeLast() }
+        if s == "http://192.168.1.104:8787" || s == "http://124.221.18.143:8787" {
+            s = MainViewController.ACC_DEFAULT_SERVER
+            UserDefaults.standard.set(s, forKey: "acc_server")
+        }
+        return s
+    }
+
+    func accDeviceId() -> String {
+        if let saved = UserDefaults.standard.string(forKey: "acc_device_id"), saved.count >= 16 { return saved }
+        let id = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        let digest = SHA256.hash(data: Data(("mtgj-dev:" + id).utf8))
+        let out = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        UserDefaults.standard.set(out, forKey: "acc_device_id")
+        return out
+    }
+
+    func accDeviceName() -> String {
+        let n = "\(UIDevice.current.model) \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
+        return n.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func b64u(_ s: String) -> Data? {
+        var t = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while t.count % 4 != 0 { t += "=" }
+        return Data(base64Encoded: t, options: .ignoreUnknownCharacters)
+    }
+
+    func derLen(_ n: Int) -> Data {
+        if n < 128 { return Data([UInt8(n)]) }
+        if n < 256 { return Data([0x81, UInt8(n)]) }
+        return Data([0x82, UInt8((n >> 8) & 0xff), UInt8(n & 0xff)])
+    }
+
+    func derInt(_ bytes: Data) -> Data {
+        var b = [UInt8](bytes)
+        while b.count > 1 && b[0] == 0 { b.removeFirst() }
+        if let f = b.first, (f & 0x80) != 0 { b.insert(0, at: 0) }
+        var out = Data([0x02])
+        out.append(derLen(b.count))
+        out.append(contentsOf: b)
+        return out
+    }
+
+    func accVerifyToken(_ tok: String) -> [String: Any]? {
+        guard !tok.isEmpty, let dot = tok.firstIndex(of: "."), dot != tok.startIndex else { return nil }
+        let rawS = String(tok[..<dot])
+        let sigS = String(tok[tok.index(after: dot)...])
+        guard let raw = b64u(rawS), let sig = b64u(sigS),
+              let nD = b64u(MainViewController.ACC_PUB_N),
+              let eD = b64u(MainViewController.ACC_PUB_E) else { return nil }
+        var body = derInt(nD)
+        body.append(contentsOf: derInt(eD))
+        var der = Data([0x30])
+        der.append(contentsOf: derLen(body.count))
+        der.append(body)
+        var err: Unmanaged<CFError>?
+        let attrs: NSDictionary = [
+            kSecAttrKeyType: kSecAttrKeyTypeRSA,
+            kSecAttrKeyClass: kSecAttrKeyClassPublic,
+            kSecAttrKeySizeInBits: 2048
+        ]
+        guard let secKey = SecKeyCreateWithData(der as CFData, attrs as CFDictionary, &err) else { return nil }
+        let ok = SecKeyVerifySignature(secKey, .rsaSignatureMessagePKCS1v15SHA256, raw as CFData, sig as CFData, &err)
+        guard ok else { return nil }
+        guard let o = try? JSONSerialization.jsonObject(with: raw, options: []) as? [String: Any] else { return nil }
+        return o
+    }
+
+    func accSaveSync(_ serverTime: Double) {
+        let ud = UserDefaults.standard
+        ud.set(serverTime, forKey: "acc_srv_time")
+        ud.set(ProcessInfo.processInfo.systemUptime, forKey: "acc_elapsed")
+        ud.set(Date().timeIntervalSince1970, forKey: "acc_wall")
+        ud.set(0, forKey: "acc_deny")
+        ud.set("", forKey: "acc_err")
+        ud.set("", forKey: "acc_err_msg")
+    }
+
+    func accClearToken() {
+        let ud = UserDefaults.standard
+        ud.removeObject(forKey: "acc_token")
+        ud.removeObject(forKey: "acc_phone")
+        ud.removeObject(forKey: "acc_deny")
+        ud.removeObject(forKey: "acc_err")
+        ud.removeObject(forKey: "acc_err_msg")
+    }
+
+    func accStateDict() -> [String: Any] {
+        var o: [String: Any] = [:]
+        o["ok"] = true
+        o["server"] = accServer()
+        o["deviceId"] = accDeviceId()
+        let ud = UserDefaults.standard
+        guard let tok = ud.string(forKey: "acc_token"), !tok.isEmpty else {
+            o["loggedIn"] = false; o["valid"] = false; o["status"] = "nologin"
+            o["message"] = "请用手机号登录账号"
+            return o
+        }
+        guard let p = accVerifyToken(tok) else {
+            o["loggedIn"] = false; o["valid"] = false; o["status"] = "nologin"
+            o["message"] = "登录凭证无效或已损坏，请重新登录"
+            return o
+        }
+        var hb = intVal(p["hb"]); if hb < 30 { hb = 600 }
+        var gr = intVal(p["gr"]); if gr < 1 { gr = 72 }
+        let off = intVal(p["off"]) == 1
+        let role = strVal(p["role"]).isEmpty ? "user" : strVal(p["role"])
+        let exp = doubleVal(p["exp"])
+        let did = strVal(p["did"])
+        let feat = (p["feat"] as? [Any]) ?? []
+        let srv = ud.double(forKey: "acc_srv_time")
+        let elapsed = ud.double(forKey: "acc_elapsed")
+        let wall = ud.double(forKey: "acc_wall")
+        let elNow = ProcessInfo.processInfo.systemUptime
+        var localNow = srv
+        var clockBad = false
+        if srv > 0 {
+            if elNow >= elapsed && elapsed > 0 {
+                localNow = srv + (elNow - elapsed)
+            } else {
+                let wNow = Date().timeIntervalSince1970
+                if wall > 0 && wNow < wall - 300 { clockBad = true }
+                localNow = srv + max(-86400, wNow - wall)
+            }
+        }
+        let age = max(0, localNow - srv)
+        let graceSec: Double = off ? Double(10 * 365 * 86400) : Double(gr) * 3600
+
+        o["loggedIn"] = true
+        o["phone"] = strVal(p["phone"])
+        o["role"] = role
+        o["plan"] = strVal(p["plan"])
+        o["nickname"] = strVal(p["nick"])
+        o["features"] = feat
+        o["expiresAt"] = exp
+        o["offline"] = off
+        o["heartbeat"] = hb
+        o["graceHours"] = gr
+        o["lastSync"] = srv
+        o["serverNow"] = localNow
+        o["age"] = age
+        o["online"] = age <= Double(max(120, hb * 2))
+        o["sync"] = srv > 0 ? "1" : "0"
+
+        var status = "active"
+        var msg = ""
+        let deny = ud.integer(forKey: "acc_deny")
+        let errCode = ud.string(forKey: "acc_err") ?? ""
+        let errMsg = ud.string(forKey: "acc_err_msg") ?? ""
+        if accDeviceId() != did {
+            status = "device_mismatch"; msg = "这台设备与登录时不一致，请重新登录或联系管理员"
+        } else if deny != 0 {
+            status = errCode.isEmpty ? "locked" : errCode
+            msg = errMsg.isEmpty ? "账号授权未通过，请联系管理员" : errMsg
+        } else if clockBad {
+            status = "clock"; msg = "检测到系统时间异常，请联网刷新授权"
+        } else if srv <= 0 {
+            status = "need_online"; msg = "需要联网同步一次授权"
+        } else if age > graceSec {
+            status = "need_online"; msg = "已超过离线宽限（\(gr) 小时），请联网刷新授权"
+        } else if exp > 0 && localNow >= exp {
+            status = "expired"; msg = "账号已到期，请联系管理员续期"
+        }
+        let valid = (status == "active")
+        o["status"] = status
+        o["message"] = msg
+        o["valid"] = valid
+        return o
+    }
+
+    func accStateJson() -> String {
+        let o = accStateDict()
+        if let d = try? JSONSerialization.data(withJSONObject: o, options: []),
+           let s = String(data: d, encoding: .utf8) { return s }
+        return "{\"ok\":false,\"valid\":false,\"loggedIn\":false,\"status\":\"nologin\",\"message\":\"授权状态读取失败\"}"
+    }
+
+    func accValidNow() -> Bool {
+        (accStateDict()["valid"] as? Bool) == true
+    }
+
+    func accLockMessage() -> String {
+        let m = strVal(accStateDict()["message"])
+        return m.isEmpty ? "账号授权失效，请重新登录" : m
+    }
+
+    func pushAccToJS() {
+        let st = accStateJson()
+        let srv = accServer()
+        wv1.evaluateJavaScript("window.__IOS_ACC=\(jsStr(st));window.__IOS_ACC_SERVER=\(jsStr(srv));", completionHandler: nil)
+    }
+
+    func makeAccSession() -> URLSession {
+        if let s = accURLSession { return s }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 10
+        cfg.timeoutIntervalForResource = 15
+        let s = URLSession(configuration: cfg, delegate: InsecureAccDelegate(), delegateQueue: nil)
+        accURLSession = s
+        return s
+    }
+
+    func accHttpRequest(method: String, path: String, body: [String: Any]?) throws -> (Int, Data) {
+        guard let url = URL(string: accServer() + path) else {
+            throw NSError(domain: "mtgj", code: 1, userInfo: [NSLocalizedDescriptionKey: "授权服务器地址不对"])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 10
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body = body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        }
+        let sem = DispatchSemaphore(value: 0)
+        var outData: Data?
+        var outStatus = 0
+        var outErr: Error?
+        makeAccSession().dataTask(with: req) { d, r, e in
+            outData = d
+            outErr = e
+            if let h = r as? HTTPURLResponse { outStatus = h.statusCode }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 14)
+        if let e = outErr { throw e }
+        if outStatus == 0 { throw NSError(domain: "mtgj", code: 2, userInfo: [NSLocalizedDescriptionKey: "请求超时"]) }
+        return (outStatus, outData ?? Data())
+    }
+
+    func accHttpJSON(method: String, path: String, body: [String: Any]?) throws -> [String: Any] {
+        let (code, data) = try accHttpRequest(method: method, path: path, body: body)
+        if data.isEmpty {
+            throw NSError(domain: "mtgj", code: 3, userInfo: [NSLocalizedDescriptionKey: "服务器没有返回内容（HTTP \(code)）"])
+        }
+        guard let o = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+            throw NSError(domain: "mtgj", code: 4, userInfo: [NSLocalizedDescriptionKey: "服务器返回格式不对（HTTP \(code)，地址是否填错）"])
+        }
+        return o
+    }
+
+    func accDoRequest(_ act: String, _ p: [String: Any]) -> [String: Any] {
+        let ud = UserDefaults.standard
+        do {
+            var path = ""
+            var body: [String: Any] = [:]
+            let phone = strVal(p["phone"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if act == "login" {
+                path = "/api/auth/login"; body["phone"] = phone; body["password"] = strVal(p["password"])
+            } else if act == "smsSend" {
+                path = "/api/auth/sms/send"; body["phone"] = phone
+            } else if act == "smsLogin" {
+                path = "/api/auth/sms/login"; body["phone"] = phone
+                body["code"] = strVal(p["code"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if act == "register" {
+                path = "/api/auth/register"; body["phone"] = phone; body["password"] = strVal(p["password"])
+                body["invite"] = strVal(p["invite"]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            } else if act == "heartbeat" || act == "redeem" || act == "password" {
+                let tok = ud.string(forKey: "acc_token") ?? ""
+                if tok.isEmpty {
+                    return ["ok": false, "error": "nologin", "message": act == "heartbeat" ? "还没有登录账号" : "还没有登录账号，请先登录"]
+                }
+                if act == "heartbeat" {
+                    path = "/api/auth/heartbeat"; body["token"] = tok
+                } else if act == "redeem" {
+                    path = "/api/auth/redeem"; body["token"] = tok
+                    body["code"] = strVal(p["code"]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                } else {
+                    path = "/api/auth/password"; body["token"] = tok
+                    body["oldPassword"] = strVal(p["oldPassword"]); body["newPassword"] = strVal(p["newPassword"])
+                }
+            } else {
+                return ["ok": false, "error": "bad_action", "message": "未知操作"]
+            }
+            body["deviceId"] = accDeviceId()
+            body["deviceName"] = accDeviceName()
+            body["appVersion"] = "5.76"
+            let r = try accHttpJSON(method: "POST", path: path, body: body)
+            if act == "smsSend" { return r }
+            if boolVal(r["ok"]) {
+                if let tok = r["token"] as? String, !tok.isEmpty {
+                    ud.set(tok, forKey: "acc_token")
+                    var ph = phone
+                    if let u = r["user"] as? [String: Any], !strVal(u["phone"]).isEmpty { ph = strVal(u["phone"]) }
+                    ud.set(ph, forKey: "acc_phone")
+                }
+                let st = doubleVal(r["serverTime"]) > 0 ? doubleVal(r["serverTime"]) : Date().timeIntervalSince1970
+                accSaveSync(st)
+                var state = accStateDict()
+                state["ok"] = true
+                return state
+            } else {
+                let err = strVal(r["error"]).isEmpty ? "error" : strVal(r["error"])
+                let msg = strVal(r["message"]).isEmpty ? "授权校验未通过" : strVal(r["message"])
+                if act == "heartbeat" {
+                    if err == "bad_token" || err == "no_user" { accClearToken() }
+                    else {
+                        ud.set(1, forKey: "acc_deny"); ud.set(err, forKey: "acc_err"); ud.set(msg, forKey: "acc_err_msg")
+                    }
+                }
+                var out: [String: Any] = ["ok": false, "error": err, "message": msg]
+                if r["expiresAt"] != nil { out["expiresAt"] = doubleVal(r["expiresAt"]) }
+                return out
+            }
+        } catch {
+            var em = error.localizedDescription
+            if em.isEmpty { em = "请求异常" }
+            return ["ok": false, "network": true, "error": "network",
+                    "message": "连不上授权服务器（\(accServer())）：\(em)"]
+        }
+    }
+
+    func handleAccAsync(reqJson: String, id: String) {
+        let rid = Int(id.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        let req = (try? JSONSerialization.jsonObject(with: Data(reqJson.utf8), options: []) as? [String: Any]) ?? [:]
+        let act = strVal(req["a"])
+        let p = (req["p"] as? [String: Any]) ?? [:]
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let s = self else { return }
+            var ok = false
+            var out: [String: Any] = ["ok": false, "message": "请求异常"]
+            if act == "health" {
+                do {
+                    let (code, _) = try s.accHttpRequest(method: "GET", path: "/api/health", body: nil)
+                    out = ["ok": code == 200, "code": code, "message": code == 200 ? "授权服务器连接正常" : "服务器返回 HTTP \(code)"]
+                    ok = (code == 200)
+                } catch {
+                    out = ["ok": false, "network": true, "message": "连不上授权服务器（\(s.accServer())）：\(error.localizedDescription)"]
+                }
+            } else if act == "update" {
+                do {
+                    let (code, data) = try s.accHttpRequest(method: "GET", path: "/api/app/version", body: nil)
+                    if code == 200, let u = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] {
+                        out = u; ok = boolVal(u["ok"])
+                    } else {
+                        out = ["ok": false, "message": "检查更新失败（HTTP \(code)）"]
+                    }
+                } catch {
+                    out = ["ok": false, "network": true, "message": "检查更新失败：\(error.localizedDescription)"]
+                }
+            } else {
+                out = s.accDoRequest(act, p)
+                ok = boolVal(out["ok"])
+            }
+            var outJson = "{}"
+            if let d = try? JSONSerialization.data(withJSONObject: out, options: []),
+               let t = String(data: d, encoding: .utf8) { outJson = t }
+            let accJson = s.accStateJson()
+            let okStr = ok ? "1" : "0"
+            DispatchQueue.main.async {
+                s.wv1.evaluateJavaScript("window.__IOS_ACC=\(s.jsStr(accJson));window.__accCb && window.__accCb(\(rid),\(s.jsStr(okStr)),\(s.jsStr(outJson)));",
+                                         completionHandler: nil)
+            }
+        }
+    }
+
     // MARK: - 导出 / 分享 / 跳转
 
     func saveCsv(name: String, text: String, share: Bool) {
@@ -535,7 +1174,9 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     }
 
     func shareImageURL(_ s: String) {
-        guard let u = URL(string: s) else { toast("图片地址不对"); return }
+        var uu = s
+        if uu.hasPrefix("http://") { uu = "https://" + uu.dropFirst(7) }
+        guard let u = URL(string: uu) else { toast("图片地址不对"); return }
         toast("正在下载图片…")
         URLSession.shared.dataTask(with: u) { [weak self] data, _, _ in
             guard let s2 = self else { return }
@@ -579,7 +1220,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             let sz = lb.sizeThatFits(CGSize(width: maxW, height: 400))
             lb.frame = CGRect(x: (self.view.bounds.width - min(sz.width + 24, maxW)) / 2,
                               y: self.view.bounds.height - 150,
-                              width: min(sz.width + 24, maxW), height: max(sz.height + 18, 36))
+                              width: min(sz.width + 24, maxW), height: min(max(sz.height + 18, 36), 260))
             lb.autoresizingMask = [.flexibleTopMargin]
             self.view.addSubview(lb)
             self.toastLabel = lb
@@ -588,9 +1229,21 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     }
 
     func preludeJS() -> String {
-        let cfg = UserDefaults.standard.string(forKey: "cfg")
-            ?? "{\"poi\":\"\(MainViewController.DEFAULT_POI)\"}"
-        return "window.__IOS_CFG=\(jsStr(cfg));window.__IOS_VER=\(jsStr(MainViewController.VER));window.__IOS_STATUS='{}';window.__IOS_LOGGED='0';"
+        var cfg = UserDefaults.standard.string(forKey: "cfg")
+        if cfg == nil || (cfg ?? "").isEmpty {
+            cfg = "{\"poi\":\"\(MainViewController.DEFAULT_POI)\",\"layout\":\"blur\",\"size\":\"800\",\"mode\":\"append\",\"batch\":\"0\",\"detailFrame\":\"0\",\"lastSpu\":\"\"}"
+        }
+        let scan = scanBackups()
+        var s = "window.__IOS_CFG=\(jsStr(cfg!));"
+        s += "window.__IOS_VER=\(jsStr(MainViewController.VER));"
+        s += "window.__IOS_STATUS='{}';window.__IOS_LOGGED='0';"
+        s += "window.__IOS_FS=\(jsStr(fsBase));"
+        s += "window.__IOS_ACC_SERVER=\(jsStr(accServer()));"
+        s += "window.__IOS_ACC=\(jsStr(accStateJson()));"
+        s += "window.__IOS_LIB=\(jsStr(scan.lib));"
+        s += "window.__IOS_BACKUP=\(jsStr(scan.backup));"
+        s += "window.__IOS_DETFILES=\(jsStr(scan.detFiles));"
+        return s
     }
 
     func loadAsset(_ name: String) -> String? {
@@ -605,5 +1258,44 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             return String(arr.dropFirst().dropLast())
         }
         return "\"\""
+    }
+
+    func strVal(_ any: Any?) -> String {
+        if let s = any as? String { return s }
+        if let n = any as? NSNumber { return n.stringValue }
+        return ""
+    }
+
+    func intVal(_ any: Any?) -> Int {
+        if let i = any as? Int { return i }
+        if let n = any as? NSNumber { return n.intValue }
+        if let s = any as? String { return Int(s) ?? 0 }
+        return 0
+    }
+
+    func doubleVal(_ any: Any?) -> Double {
+        if let d = any as? Double { return d }
+        if let n = any as? NSNumber { return n.doubleValue }
+        if let s = any as? String { return Double(s) ?? 0 }
+        return 0
+    }
+
+    func boolVal(_ any: Any?) -> Bool {
+        if let b = any as? Bool { return b }
+        if let n = any as? NSNumber { return n.boolValue }
+        if let s = any as? String { return s == "1" || s.lowercased() == "true" }
+        return false
+    }
+}
+
+final class InsecureAccDelegate: NSObject, URLSessionDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           let trust = challenge.protectionSpace.serverTrust {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
     }
 }

@@ -194,14 +194,40 @@
   }
 
   /* 把新图写到主图最前面
-   * mode=append 追加（原图全部保留，新图当主图）
-   * mode=top    只替换前 N 张（原图后面几张保留） */
+   * mode=append 追加（新图在前，原图往后排，超过 8 张截掉）
+   * mode=top    新图在前；不足 8 张时保留原图最前面的 (8-N) 张 */
   async function setPictures(spu, poi, urls, mode) {
     var d = await detail(spu, poi);
     var old = (d.picture || '').split(',').filter(function (x) { return x; });
     var pics;
-    if (mode === 'top') pics = urls.concat(old.slice(urls.length));
-    else pics = urls.concat(old);
+    if (mode === 'top') {
+      var keep = Math.max(0, 8 - urls.length);
+      pics = urls.concat(old.slice(0, keep));
+    } else {
+      pics = urls.concat(old);
+    }
+    pics = pics.slice(0, 8);
+    await save(d, poi, { picture: pics.join(',') });
+    return pics;
+  }
+
+  /* 压缩包套框：按位次一次写回多张主图
+   * slots = {"0": "url0", "1": "url1", ...}：位次 i < 现有张数 → 替换该位；>= 现有张数 → 追加；最多 8 张 */
+  async function applySlots(spu, poi, slots) {
+    var d = await detail(spu, poi);
+    var pics = (d.picture || '').split(',').filter(function (x) { return x; });
+    var ks = [];
+    for (var k in (slots || {})) if (Object.prototype.hasOwnProperty.call(slots, k)) ks.push(k);
+    ks.sort(function (a, b) { return (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0); });
+    var hit = 0;
+    for (var j = 0; j < ks.length; j++) {
+      var i = parseInt(ks[j], 10);
+      var u = slots[ks[j]];
+      if (!u || isNaN(i) || i < 0 || i > 7) continue;
+      if (i < pics.length) pics[i] = u; else pics.push(u);
+      hit++;
+    }
+    if (!hit) throw new Error('没有可写入的主图位次');
     pics = pics.slice(0, 8);
     await save(d, poi, { picture: pics.join(',') });
     return pics;
@@ -443,7 +469,7 @@
   window.__MT = {
     ready: true, host: API, uuid: uuid,
     list: listPage, all: allProducts, detail: detail, save: save,
-    upload: upload, setPictures: setPictures, buildSaveBody: buildSaveBody,
+    upload: upload, setPictures: setPictures, applySlots: applySlots, buildSaveBody: buildSaveBody,
     tags: tags, setSell: setSell, writeFields: writeFields,
     setMain: setMain, addMain: addMain, delMain: delMain, moveMainFirst: moveMainFirst,
     setMainOrder: setMainOrder, setDetailOrder: setDetailOrder,
