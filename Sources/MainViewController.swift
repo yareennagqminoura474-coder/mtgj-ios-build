@@ -6,7 +6,7 @@ import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0.7 · 与安卓 5.83 对齐（修详情页主图「设封面/删」点不动：图片下面的按钮带不再误弹大图 + 按钮加高加大）"
+    static let VER = "iOS 2.0.8 · 与安卓 5.84 对齐（修详情页「设封面/删/保存」弹 UPC不可为空：保存时补传包装条码 packageUpc 字段）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

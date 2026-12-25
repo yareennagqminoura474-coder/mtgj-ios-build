@@ -33,7 +33,7 @@
     validType: '0', hsCodeId: ''
   };
   var SKU_KEYS = ['id', 'spec', 'price', 'unit', 'stock', 'weight', 'weightUnit', 'ladderPrice',
-    'ladderNum', 'upcCode', 'upc', 'sourceFoodCode', 'skuCode', 'shelfNum',
+    'ladderNum', 'upcCode', 'upc', 'packageUpc', 'noAvailablePackageUpc', 'sourceFoodCode', 'skuCode', 'shelfNum',
     'minOrderCount', 'skuAttrs', 'oriPrice', 'skipUpcImg', 'commonProperty'];
 
   function buildSaveBody(d, poi) {
