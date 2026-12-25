@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.1.2 · 与安卓 5.88 对齐（选图改走 App 原生桥 pickImages：不再依赖 WebKit 的 <input type=file> 面板；进度药丸自动避开底部按钮条；去掉跑马灯动画防卡；单个商品详情页切后台回来自动恢复）"
+    static let VER = "iOS 2.1.3 · 与安卓 5.89 对齐（批量分组卡分页防卡；单个商品详情页本机缓存秒开，切后台回来/页面被重载不用再等数据）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

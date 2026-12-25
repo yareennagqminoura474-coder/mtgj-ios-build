@@ -2802,6 +2802,60 @@ function showCur() {
 function detailKey() { return "mtgj_detail_" + (CFG.poi || ""); }
 function saveDetailState(id) { try { localStorage.setItem(detailKey(), JSON.stringify({ t: Date.now(), id: String(id || ""), poi: CFG.poi || "" })); } catch (e) { } }
 function clearDetailState() { try { localStorage.removeItem(detailKey()); } catch (e) { } }
+/* ---------- 单个商品详情页：本机缓存（切后台回来/页面被重载后先秒显示上次的数据，后台再刷新，不用干等） ---------- */
+function dCacheKey(id) { return "mtgj_dc_" + (CFG.poi || "") + "_" + String(id); }
+function dSaveCache(id) {
+  try {
+    if (!id) return;
+    var o = {
+      t: Date.now(), id: String(id),
+      name: ($("dName") || {}).value || "", sub: ($("dSub") || {}).value || "",
+      price: ($("dPrice") || {}).value || "", stock: ($("dStock") || {}).value || "",
+      upc: ($("dUpc") || {}).value || "", code: ($("dCode") || {}).value || "",
+      cat: ($("dCat") || {}).textContent || "", sell: ($("dSellBtn") || {}).textContent || "",
+      mains: (PICS && PICS.mains ? PICS.mains.slice() : []),
+      details: (PICS && PICS.details ? PICS.details.slice() : [])
+    };
+    localStorage.setItem(dCacheKey(id), JSON.stringify(o));
+  } catch (e) { }
+}
+function dLoadCache(id) {
+  try {
+    var s = localStorage.getItem(dCacheKey(id)); if (!s) return null;
+    var o = JSON.parse(s); if (!o || !o.id) return null;
+    return o;
+  } catch (e) { return null; }
+}
+function dApplyCache(c) {
+  try {
+    if (!c) return;
+    $("dName").value = c.name || ""; $("dSub").value = c.sub || "";
+    $("dPrice").value = c.price || ""; $("dStock").value = c.stock || "";
+    $("dUpc").value = c.upc || ""; $("dCode").value = c.code || "";
+    $("dCat").textContent = c.cat || "-";
+    if (c.sell) $("dSellBtn").textContent = c.sell;
+    PICS.mains = (c.mains || []).slice(); PICS.details = (c.details || []).slice();
+    renderPics();
+    try { detailCatFill(); } catch (e0) { }
+    try { refreshDetailStats(); } catch (e1) { }
+  } catch (e) { }
+}
+/* 刚重载/刚开机时美团后台还没连上：等它连上再读，别一失败就把详情页丢在「读详情失败」 */
+async function apiDetailRetry(id) {
+  var lastErr = null;
+  for (var i = 0; i < 45; i++) {
+    try { return await api("detail", [id, CFG.poi]); }
+    catch (e) {
+      lastErr = e;
+      var m = String((e && e.message) || e);
+      if (!/还没连上|超时|没回应|没有回应/.test(m)) throw e;
+      if (!CUR || String(CUR.id) !== String(id)) throw e;
+      if (String($("sheet").className).indexOf("on") < 0) throw e;
+      await sleep(800);
+    }
+  }
+  throw lastErr || new Error("超时");
+}
 function resumeDetail() {
   try {
     var sh = $("sheet"); if (sh && String(sh.className).indexOf("on") >= 0) return "";          /* 详情页还开着：不用管 */
@@ -2821,10 +2875,12 @@ async function openDetail(id) {
   $("sheet").className = "sheet on";
   saveDetailState(id);
   $("dTitle").textContent = nameOf(p);
-  $("dMsg").textContent = "正在读详情…";
+  var dC0 = dLoadCache(id);
+  if (dC0) { dApplyCache(dC0); $("dMsg").textContent = "先显示上次的数据，正在刷新…"; }
+  else $("dMsg").textContent = "正在读详情…";
   $("dReal").value = realGet(p) == null ? "" : realGet(p);
   try {
-    var d = await api("detail", [id, CFG.poi]);
+    var d = await apiDetailRetry(id);
     DETAIL = d;
     var s = (d.skus || [])[0] || {};
     $("dName").value = d.spTitle || d.name || nameOf(p);
@@ -2849,8 +2905,13 @@ async function openDetail(id) {
       $("dMsg").textContent = "提醒：这个商品后台现在有 " + PICS.mains.length + " 张主图，超过 8 张上限。建议先删到 8 张以内，再上传 / 拖动排序（不然保存时只留前 8 张）。";
     }
     if (!upcOf(p) && s.upcCode) { p._upc = s.upcCode; saveUpcCache(); }
+    try { $("dMsg").removeAttribute("onclick"); } catch (eA2) { }
+    dSaveCache(id);
   } catch (e) {
-    $("dMsg").textContent = "读详情失败：" + String(e.message || e);
+    if (dC0) {
+      $("dMsg").textContent = "后台还没连上，先显示上次的数据（点这里重试）";
+      try { $("dMsg").setAttribute("onclick", "openDetail('" + id + "')"); } catch (eA) { }
+    } else $("dMsg").textContent = "读详情失败：" + String(e.message || e);
   }
 }
 function closeSheet() { $("sheet").className = "sheet"; clearDetailState(); try { autoCheckLater(); } catch (e) { } }
@@ -2869,6 +2930,7 @@ function renderPics() {
       '<div class="b">' + '<button onclick="delDet(' + i + ')">删</button></div></div>';
   }).join("") || '<div class="empty">还没有详情图</div>';
   $("dDets").innerHTML = d;
+  try { if (CUR) dSaveCache(CUR.id); } catch (eDC) { }
 }
 
 /* ---------- 点图放大看（双指缩放 / 双击放大 / 拖动平移 / 点空白关闭） ---------- */
@@ -4735,10 +4797,14 @@ function bulkCard(spu, i) {
     '<div style="font-size:14px;font-weight:600">' + (i + 1) + '. ' + esc((nameOf(p) || spu).slice(0, 22)) + '</div>' +
     block("main") + block("detail") + '</div>';
 }
+var BGGROW = 0;   /* 批量分组卡一次最多画 24 张，剩下点「显示更多」再加：几百张卡一次画 = 一万多节点，整个 App 都卡 */
+function bgMore() { BGGROW += 60; renderBulkGroups(); }
 function renderBulkGroups() {
   var box = $("bGroups"); if (!box) return;
   BULKQ = (BULKQ || []).filter(spuOk);
   if (!BULKQ.length) { box.innerHTML = ""; bulkPickSummary(); return; }
+  var pbc0 = $("pBulkCard");
+  if (pbc0 && String(pbc0.className).indexOf("hide") >= 0) { BG_DIRTY = true; return; }   /* 面板收着就不画，开了批量模式再画 */
   var done = [], pend = [], skip = [];
   BULKQ.forEach(function (spu, i) {
     var a = bulkStatOf(spu, "main"), b = bulkStatOf(spu, "detail");
@@ -4746,10 +4812,15 @@ function renderBulkGroups() {
     else if ((a === "uploaded" || a === "skip") && (b === "uploaded" || b === "skip")) skip.push([spu, i]);
     else pend.push([spu, i]);
   });
+  var LIM = 24 + BGGROW, used = 0;
+  function take(arr) { var n = Math.max(0, Math.min(arr.length, LIM - used)); used += n; return arr.slice(0, n); }
+  var hp = take(pend), hd = take(done), hs = take(skip);
   var html = "";
-  if (pend.length) html += bulkSecHead("未完成（主图/详情图还差一边）", pend.length, "#c77700") + pend.map(function (x) { return bulkCard(x[0], x[1]); }).join("");
-  if (done.length) html += bulkSecHead("两边都传完", done.length, "#0e8a4f") + done.map(function (x) { return bulkCard(x[0], x[1]); }).join("");
-  if (skip.length) html += bulkSecHead("已处理（有一边跳过）", skip.length, "#8a8f99") + skip.map(function (x) { return bulkCard(x[0], x[1]); }).join("");
+  if (pend.length) html += bulkSecHead("未完成（主图/详情图还差一边）", pend.length, "#c77700") + hp.map(function (x) { return bulkCard(x[0], x[1]); }).join("");
+  if (done.length) html += bulkSecHead("两边都传完", done.length, "#0e8a4f") + hd.map(function (x) { return bulkCard(x[0], x[1]); }).join("");
+  if (skip.length) html += bulkSecHead("已处理（有一边跳过）", skip.length, "#8a8f99") + hs.map(function (x) { return bulkCard(x[0], x[1]); }).join("");
+  var leftN = pend.length + done.length + skip.length - used;
+  if (leftN > 0) html += '<button class="btn ghost" onclick="bgMore()">显示更多（还剩 ' + leftN + ' 个）</button>';
   box.innerHTML = html;
   bulkPickSummary();
   refreshBkUI();
@@ -5372,6 +5443,7 @@ function upBar(show, text, fails, pct) {
   if (fails && fails > 0) { btn.style.display = ""; btn.textContent = "重试失败 " + fails + " 张"; }
   else btn.style.display = "none";
   upBarPlace();
+  try { clearTimeout(window.__ubpT); window.__ubpT = setTimeout(upBarPlace, 150); if (!window.__ubpI) window.__ubpI = setInterval(function () { var bb = $("upBar"); if (bb && bb.className.indexOf("on") >= 0) upBarPlace(); }, 900); } catch (eUB) { }
   if (pct === undefined || pct === null || pct < 0) { b.className = "upbar on ind"; if (f) f.style.width = ""; }
   else { b.className = "upbar on"; if (f) f.style.width = Math.max(0, Math.min(100, pct)) + "%"; }
 }
