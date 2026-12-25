@@ -283,6 +283,12 @@
     pddImg: function (url, id) { post('pddImg', url, id || ''); },
     pddFile: function (p, id) { post('pddFile', p, id || ''); },
     identSaveBatch: function (j, b) { post('identSaveBatch', j || '[]', ''); return '1'; },
+    eleShow: function (a, b) { post('eleShow', a || '1', ''); },
+    eleHide: function (a, b) { post('eleHide', a || '1', ''); },
+    eleReload: function (a, b) { post('eleReload', a || '1', ''); },
+    eleState: function (a, b) { return window.__IOS_ELE || '{}'; },
+    eleEval: function (id, code) { post('eleEval', String(id), String(code)); },
+    eleUp: function (id, url) { post('eleUp', String(id), String(url)); },
 
     /* ---------- 账号授权桥 ---------- */
     accState: function () { return window.__IOS_ACC || '{"ok":false,"valid":false,"loggedIn":false,"status":"nologin","message":"授权状态读取失败"}'; },

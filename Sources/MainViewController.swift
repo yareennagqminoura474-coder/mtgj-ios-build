@@ -6,10 +6,14 @@ import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0.2 · 与安卓 5.78 功能对齐（识图队列 + 防封跳转节流）"
+    static let VER = "iOS 2.0.3 · 与安卓 5.79 功能对齐（新增：搬运店铺 美团 → 淘宝闪购）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
+    /* 淘宝闪购（原饿了么新零售）商家后台：搬运店铺用，藏在第三个 WKWebView 里跑官方 mtop SDK */
+    static let ELE_HOME = "https://nr.ele.me/app/eleme-nr-bfe-newretail/common-next#/pc/storeCommodityManagementPc/"
+    static let ELE_UPLOAD = "https://item.kunlun.alibaba-inc.com/pic/upload"
+    static let UA_PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     // 用户实测：iPad 上用 QQ 浏览器切「iPad UA」才能进商家后台；Android/桌面 UA 都会落到无权限页
     static let UA = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
@@ -33,6 +37,11 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
 
     var wv1: WKWebView!
     var wv2: WKWebView!
+    var wvE: WKWebView!
+    var eleBar: UIView!
+    var eleTitle: UILabel!
+    var eleShowing = false
+    var eleLastUrl = ""
     var loginBar: UIView!
     var loginTitle: UILabel!
     var toastLabel: UILabel?
@@ -59,12 +68,14 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         migrateBackups()
         buildWebViews()
         buildLoginBar()
+        buildEleBar()
         if localPort > 0, let u = URL(string: "http://127.0.0.1:\(localPort)/app.html") {
             wv1.load(URLRequest(url: u))
         } else {
             toast("本地服务没起来：\(LocalServer.shared.lastError)")
         }
         wv2.load(URLRequest(url: URL(string: MainViewController.API_PAGE)!))
+        if let eu = URL(string: MainViewController.ELE_HOME) { wvE.load(URLRequest(url: eu)) }
         NotificationCenter.default.addObserver(self, selector: #selector(onResume),
                                                name: Notification.Name("MTGJResume"), object: nil)
         statusTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
@@ -87,6 +98,12 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             wv2.frame = view.bounds
         }
         loginBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 52)
+        eleBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 52)
+        if eleShowing {
+            wvE.frame = CGRect(x: 0, y: 52, width: view.bounds.width, height: view.bounds.height - 52)
+        } else {
+            wvE.frame = view.bounds
+        }
     }
 
     // MARK: - 界面
@@ -124,6 +141,33 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         wv2.navigationDelegate = self
         wv2.alpha = 0
         view.addSubview(wv2)
+
+        // 第三个 WKWebView：淘宝闪购后台（搬运店铺；平时 alpha=0 藏在 wv1 上面）
+        let c3 = WKWebViewConfiguration()
+        let uc3 = WKUserContentController()
+        uc3.add(self, name: "elej")
+        let uaJS3 = """
+        (function(){try{
+        var ua = \(jsStr(MainViewController.UA_PC));
+        Object.defineProperty(navigator,'userAgent',{get:function(){return ua;},configurable:true});
+        Object.defineProperty(navigator,'platform',{get:function(){return 'Win32';},configurable:true});
+        Object.defineProperty(navigator,'vendor',{get:function(){return 'Google Inc.';},configurable:true});
+        }catch(e){}})();
+        """
+        let elePrelude = """
+        window.ELEJ = { res: function (id, ok, payload) {
+            try { window.webkit.messageHandlers.elej.postMessage({ id: String(id), ok: String(ok), payload: payload == null ? '' : String(payload) }); } catch (e) { }
+        } };
+        """
+        uc3.addUserScript(WKUserScript(source: uaJS3, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        uc3.addUserScript(WKUserScript(source: elePrelude, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        c3.userContentController = uc3
+        c3.websiteDataStore = WKWebsiteDataStore.default()
+        wvE = WKWebView(frame: view.bounds, configuration: c3)
+        wvE.customUserAgent = MainViewController.UA_PC
+        wvE.navigationDelegate = self
+        wvE.alpha = 0
+        view.insertSubview(wvE, at: 1)
     }
 
     func buildLoginBar() {
@@ -157,6 +201,137 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         loginBar.addSubview(loginTitle)
 
         view.addSubview(loginBar)
+    }
+
+    func buildEleBar() {
+        eleBar = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 52))
+        eleBar.backgroundColor = .white
+        eleBar.isHidden = true
+        eleBar.autoresizingMask = [.flexibleWidth]
+        let back = UIButton(type: .system)
+        back.setTitle("‹ 返回", for: .normal)
+        back.frame = CGRect(x: 10, y: 10, width: 80, height: 34)
+        back.addTarget(self, action: #selector(tapEleBack), for: .touchUpInside)
+        eleBar.addSubview(back)
+        let ok = UIButton(type: .system)
+        ok.setTitle("✓ 登好了", for: .normal)
+        ok.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        ok.backgroundColor = UIColor(red: 1, green: 0.36, blue: 0.55, alpha: 1)
+        ok.setTitleColor(.white, for: .normal)
+        ok.layer.cornerRadius = 8
+        ok.frame = CGRect(x: view.bounds.width - 132, y: 9, width: 122, height: 34)
+        ok.autoresizingMask = [.flexibleLeftMargin]
+        ok.addTarget(self, action: #selector(tapEleDone), for: .touchUpInside)
+        eleBar.addSubview(ok)
+        eleTitle = UILabel(frame: CGRect(x: 96, y: 10, width: view.bounds.width - 236, height: 34))
+        eleTitle.text = "淘宝闪购（手机号 + 验证码登录）"
+        eleTitle.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+        eleTitle.textAlignment = .center
+        eleTitle.autoresizingMask = [.flexibleWidth]
+        eleBar.addSubview(eleTitle)
+        view.addSubview(eleBar)
+    }
+
+    @objc func tapEleBack() {
+        hideEleFrame()
+        toast("已回到 App")
+    }
+
+    @objc func tapEleDone() {
+        hideEleFrame()
+        toast("正在检查淘宝闪购登录…")
+        js1("window.__eleLoginDone && window.__eleLoginDone()")
+    }
+
+    func showEleFrame() {
+        eleShowing = true
+        eleBar.isHidden = false
+        wvE.alpha = 1
+        wvE.frame = CGRect(x: 0, y: 52, width: view.bounds.width, height: view.bounds.height - 52)
+        view.bringSubviewToFront(wvE)
+        view.bringSubviewToFront(eleBar)
+    }
+
+    func hideEleFrame() {
+        eleShowing = false
+        eleBar.isHidden = true
+        wvE.alpha = 0
+        wvE.frame = view.bounds
+    }
+
+    /// 在淘宝闪购窗口里跑一段 JS 表达式，结果经 window.ELEJ.res 回到 wv1 的 window.__eleRes(id, ok, payload)
+    func eleRun(id: String, expr: String) {
+        let w = "(function(){try{Promise.resolve().then(function(){return (" + expr + ");})"
+            + ".then(function(r){window.ELEJ.res(\(jsStr(id)),'1',JSON.stringify(r===undefined?null:r));}"
+            + ",function(e){window.ELEJ.res(\(jsStr(id)),'0',JSON.stringify({__err:String(e&&e.message||e)}));});"
+            + "}catch(e){window.ELEJ.res(\(jsStr(id)),'0',JSON.stringify({__err:String(e&&e.message||e)}));}})()"
+        wvE.evaluateJavaScript(w, completionHandler: nil)
+    }
+
+    func eleReply(id: String, ok: String, payloadJson: String) {
+        js1("window.__eleRes && window.__eleRes(\(jsStr(id)),\(jsStr(ok)),\(jsStr(payloadJson)))")
+    }
+
+    /// 下载一张美团图 → 传到淘宝闪购图床（kunlun，匿名可用），返回 cdn 链接（失败返回空串）；在后台线程调用
+    func eleUploadOne(_ src: String) -> String {
+        let u = src.trimmingCharacters(in: .whitespacesAndNewlines)
+        if u.isEmpty { return "" }
+        var cand = [u]
+        if u.hasPrefix("http://") { cand.insert("https://" + String(u.dropFirst(7)), at: 0) }
+        var data: Data? = nil
+        var ct = "image/jpeg"
+        for c in cand {
+            guard let url = URL(string: c) else { continue }
+            var req = URLRequest(url: url, timeoutInterval: 25)
+            req.setValue(MainViewController.UA_PC, forHTTPHeaderField: "User-Agent")
+            req.setValue("image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+            let sem = DispatchSemaphore(value: 0)
+            var got: Data? = nil
+            var gotCt = ""
+            URLSession.shared.dataTask(with: req) { d, resp, _ in
+                if let h = resp as? HTTPURLResponse, h.statusCode == 200, let d = d, !d.isEmpty {
+                    got = d
+                    gotCt = h.value(forHTTPHeaderField: "Content-Type") ?? ""
+                }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 35)
+            if let g = got {
+                data = g
+                if gotCt.contains("image") {
+                    var c0 = gotCt.components(separatedBy: ";")[0]
+                    if c0.isEmpty { c0 = "image/jpeg" }
+                    ct = c0
+                }
+                break
+            }
+        }
+        guard let imgData = data else { return "" }
+        let boundary = "----MTGJELE\(Int(Date().timeIntervalSince1970 * 1000))"
+        var body = Data()
+        let fname = ct.contains("png") ? "a.png" : "a.jpg"
+        let hd = "--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(fname)\"\r\nContent-Type: \(ct)\r\n\r\n"
+        if let hdD = hd.data(using: .utf8) { body.append(hdD) }
+        body.append(imgData)
+        if let tailD = "\r\n--\(boundary)--\r\n".data(using: .utf8) { body.append(tailD) }
+        guard let upUrl = URL(string: MainViewController.ELE_UPLOAD) else { return "" }
+        var req = URLRequest(url: upUrl, timeoutInterval: 45)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.setValue(MainViewController.UA_PC, forHTTPHeaderField: "User-Agent")
+        req.httpBody = body
+        let sem = DispatchSemaphore(value: 0)
+        var out = ""
+        URLSession.shared.dataTask(with: req) { d, _, _ in
+            if let d = d, let str = String(data: d, encoding: .utf8),
+               let jd = str.data(using: .utf8),
+               let o = (try? JSONSerialization.jsonObject(with: jd)) as? [String: Any] {
+                if (o["success"] as? Bool) == true, let dd = o["data"] as? String, !dd.isEmpty { out = dd }
+            }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 60)
+        return out
     }
 
     @objc func tapBack() {
@@ -299,6 +474,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     // MARK: - 网页回调
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView == wvE { eleLastUrl = webView.url?.absoluteString ?? ""; return }
         guard webView == wv2 else { return }
         let u = webView.url?.absoluteString ?? ""
         if u.contains("login") {
@@ -362,6 +538,14 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     // MARK: - JS ↔ 原生
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "elej" {
+            guard let d = message.body as? [String: Any] else { return }
+            let id = (d["id"] as? String) ?? ""
+            let ok = (d["ok"] as? String) ?? "0"
+            let payload = (d["payload"] as? String) ?? ""
+            DispatchQueue.main.async { self.js1("window.__eleRes && window.__eleRes(\(jsStr(id)),\(jsStr(ok)),\(jsStr(payload)))") }
+            return
+        }
         if message.name == "mtgj2" {
             guard let d = message.body as? [String: Any],
                   let kind = d["kind"] as? String else { return }
@@ -430,6 +614,31 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             identifyFile(a)
         case "identSaveBatch":
             saveIdentBatch(a)
+
+        // ---- 搬运店铺：淘宝闪购窗口 ----
+        case "eleShow":
+            showEleFrame()
+        case "eleHide":
+            hideEleFrame()
+        case "eleReload":
+            if let eu = URL(string: MainViewController.ELE_HOME) { wvE.load(URLRequest(url: eu)) }
+        case "eleEval":
+            eleRun(id: a, expr: b)
+        case "eleUp":
+            let rid = a
+            let url = b
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let s0 = self else { return }
+                let out = s0.eleUploadOne(url)
+                DispatchQueue.main.async {
+                    if out.isEmpty {
+                        s0.eleReply(id: rid, ok: "0", payloadJson: "{\"__err\":\"这张图传淘宝闪购图床失败\"}")
+                    } else {
+                        let esc = out.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+                        s0.eleReply(id: rid, ok: "1", payloadJson: "\"\(esc)\"")
+                    }
+                }
+            }
         case "api":
             guard accValidNow() else {
                 let m = accLockMessage()
@@ -559,6 +768,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         let st = "{\"ready\":\(apiReady),\"probe\":\(probeOk),\"login\":\(login),\"url\":\"\(url)\"}"
         wv1.evaluateJavaScript("window.__IOS_STATUS=\(jsStr(st));window.__IOS_LOGGED=\(jsStr(login == 1 ? "1" : "0"));",
                                completionHandler: nil)
+        let eu = eleLastUrl.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        wv1.evaluateJavaScript("window.__IOS_ELE=\(jsStr("{\"url\":\"\(eu)\"}"));", completionHandler: nil)
     }
 
     func js1(_ code: String) {

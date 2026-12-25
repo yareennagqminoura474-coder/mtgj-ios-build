@@ -528,6 +528,11 @@ body.split #phBulkT{font-size:14px}
       style="width:100%;height:120px;border:1px solid #e6e8ee;border-radius:8px;padding:8px;font-size:12px;color:#3a4250"></textarea>
     <div class="mt" id="diagT"></div>
   </div>
+<div class="card">
+    <h3>搬运店铺：美团 → 淘宝闪购</h3>
+    <div class="mt" id="eleHomeT">把美团店铺的商品（名称 / 主图 / 详情图 / 价格 / 库存 / 上下架 / 条码 / 类目）整店搬到淘宝闪购商家后台。</div>
+    <button class="btn" style="margin-top:8px" onclick="eleOpenPanel()">打开搬运店铺</button>
+  </div>
   <div class="card">
     <h3>版本</h3>
     <div class="mt" id="verT">-</div>
@@ -536,6 +541,83 @@ body.split #phBulkT{font-size:14px}
 </div>
 
 <!-- ========== 商品详情（全屏） ========== -->
+<!-- ========== 搬运店铺：美团 → 淘宝闪购 ========== -->
+<div class="sheet" id="eleSheet">
+  <div class="top">
+    <button class="mini" onclick="eleClosePanel()">← 返回</button>
+    <div class="tt">搬运店铺：美团 → 淘宝闪购</div>
+    <button class="mini" id="eleTopShop" onclick="eleCheck()">未连接</button>
+  </div>
+  <div style="padding:10px 12px 140px">
+    <div class="card">
+      <h3>第 1 步 · 连接淘宝闪购</h3>
+      <div class="mt" style="margin-top:0;line-height:1.8">跟登录美团后台一样：填淘宝闪购账号绑定的<b>手机号</b> → 点「获取验证码」→ 把手机收到的 6 位验证码填进去 → 点「登录」。登录态会记住，下次不用再登。</div>
+      <div class="cfg"><span>手机号</span><input type="text" id="elePhone" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn" style="margin:0" onclick="eleLoginSend()">获取验证码</button>
+      </div>
+      <div class="cfg" style="margin-top:4px"><span>6 位验证码</span><input type="text" id="eleCode" inputmode="numeric" maxlength="6" placeholder="短信里的验证码"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn" style="margin:0" onclick="eleLoginSubmit()">登录</button>
+        <button class="btn ghost" style="margin:0" onclick="eleCheck()">已登录，检查连接</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="mini" onclick="eleShowLogin()">打开淘宝闪购窗口（手动登录/备用）</button>
+        <button class="mini" onclick="eleReload()">刷新淘宝闪购窗口</button>
+      </div>
+      <div class="mt" id="eleShopT" style="margin-top:6px">还没连接。</div>
+    </div>
+    <div class="card">
+      <h3>第 2 步 · 搬什么、怎么搬</h3>
+      <div class="cfg"><span>搬哪些商品</span>
+        <select id="eleScope" onchange="eleSaveRules()">
+          <option value="on">只搬「售卖中」（推荐）</option>
+          <option value="all">全部商品（含已下架）</option>
+          <option value="off">只搬「已下架」</option>
+        </select></div>
+      <div class="cfg"><span>商品名关键词（可不填）</span><input type="text" id="eleKw" placeholder="如 避孕套" onchange="eleSaveRules()"></div>
+      <div class="cfg"><span>库存</span>
+        <select id="eleStock" onchange="eleSaveRules()">
+          <option value="sync">同步美团店铺库存数</option>
+          <option value="fix">统一设为 9999</option>
+        </select></div>
+      <div class="cfg"><span>上下架状态</span>
+        <select id="eleShelf" onchange="eleSaveRules()">
+          <option value="sync">同步美团上下架状态</option>
+          <option value="on">全部上架</option>
+          <option value="off">全部下架</option>
+        </select></div>
+      <div class="cfg"><span>淘闪条码取哪个</span>
+        <select id="eleBc" onchange="eleSaveRules()">
+          <option value="upc">一律用美团条码（UPC）</option>
+          <option value="code_first">店内码优先（没有再取条码）</option>
+        </select></div>
+      <div class="cfg"><span>淘闪已有相同条码</span>
+        <select id="eleDedupe" onchange="eleSaveRules()">
+          <option value="1">跳过这个商品，不搬（推荐）</option>
+          <option value="0">照样搬（会出现重复）</option>
+        </select></div>
+      <div class="cfg"><span>默认类目ID（可不填）</span><input type="text" id="eleDefCate" inputmode="numeric" placeholder="类目匹配不到时用它" onchange="eleSaveRules()"></div>
+      <div class="cfg"><span>先试搬几个（0=全部）</span><input type="text" id="eleLimit" inputmode="numeric" placeholder="0" onchange="eleSaveRules()"></div>
+      <div class="mt">搬过去的内容：商品名、主图、详情图（做成图文详情）、价格、库存、上下架状态、条码、类目（自动匹配，必填类目属性自动填）。<b>活动价 / 报名活动</b>接口搬不了，商品搬过去后在淘宝闪购后台「营销活动」里按活动价手工报名。</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost" style="margin:0" onclick="elePlan()">算一下要搬多少个</button>
+      </div>
+      <div class="mt" id="elePlanT"></div>
+    </div>
+    <div class="card">
+      <h3>第 3 步 · 开始搬运</h3>
+      <div class="row">
+        <button class="btn" id="eleGoBtn" style="margin:0" onclick="eleGo()">开始搬运</button>
+        <button class="btn ghost" id="eleStopBtn" style="margin:0" onclick="eleStop()">停止</button>
+      </div>
+      <div style="height:8px;background:#eef0f4;border-radius:5px;overflow:hidden;margin-top:10px"><div id="eleProg" style="height:8px;width:0%;background:#a3193c"></div></div>
+      <div class="mt" id="eleProgT">还没有开始</div>
+      <div class="mt" id="eleStat" style="margin-top:4px;color:#a3193c;font-weight:600"></div>
+      <div id="eleLog" style="margin-top:8px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;line-height:1.6;background:#0f172a;color:#dbeafe;border-radius:8px;padding:8px 10px;font-family:Consolas,monospace">（还没有开始）</div>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="sheet">
   <div class="top">
     <button class="mini" onclick="closeSheet()">← 返回</button>
@@ -6414,6 +6496,7 @@ function jumpUpload() {
 /* 返回键：界面先自己处理，处理不了才算退出 */
 window.__back = function () {
   try {
+    if ($("eleSheet") && $("eleSheet").className.indexOf("on") >= 0) { eleClosePanel(); return "1"; }
     if (VZ.on) { vClose(); return "1"; }
     if ($("phSheet") && $("phSheet").className.indexOf("on") >= 0) { closePh(); return "1"; }
     if ($("sheet") && $("sheet").className.indexOf("on") >= 0) { closeSheet(); return "1"; }
@@ -6638,6 +6721,858 @@ function idqJump(){
 }
 try { idqLoad(); idqRender(); } catch(e){ }
 
+/* ================= 搬运店铺：美团 → 淘宝闪购（手机端，和电脑端同一套接口） ================= */
+var ELEM = {
+  running: false, stop: false, seq: 0, cb: {},
+  shop: null, rules: null, catIdx: null, propsCache: {},
+  existing: {}, imgCache: {}, logLines: [],
+  done: 0, total: 0, okN: 0, skipN: 0, failN: 0, fails: []
+};
+var ELE_HOME = "https://nr.ele.me/app/eleme-nr-bfe-newretail/common-next#/pc/storeCommodityManagementPc/";
+function eleLS(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+function eleLSave(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+function eleSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+/* ---------- 原生桥（eleEval / eleUp / eleShow / eleHide / eleReload） ---------- */
+function eleRes(id, ok, payload) {
+  var c = ELEM.cb[id]; if (!c) return; delete ELEM.cb[id];
+  var d = null; try { d = payload ? JSON.parse(payload) : null; } catch (e) { d = payload; }
+  if (ok === "1" || ok === 1 || ok === true) c.res(d);
+  else c.rej(new Error((d && d.__err) || (typeof d === "string" ? d : "") || "淘宝闪购窗口没响应"));
+}
+window.__eleRes = eleRes;
+window.__eleLoginDone = function () { try { eleCheck(); } catch (e) { } };
+
+function eleEval(code, ms) {
+  return new Promise(function (res, rej) {
+    if (!N || !N.eleEval) return rej(new Error("这个版本不支持搬运店铺，请更新 App"));
+    var id = ++ELEM.seq;
+    var t = setTimeout(function () { if (ELEM.cb[id]) { delete ELEM.cb[id]; rej(new Error("等淘宝闪购窗口回话超时")); } }, ms || 40000);
+    ELEM.cb[id] = { res: function (v) { clearTimeout(t); res(v); }, rej: function (e) { clearTimeout(t); rej(e); } };
+    try { N.eleEval(String(id), String(code)); } catch (e) { clearTimeout(t); delete ELEM.cb[id]; rej(e); }
+  });
+}
+function eleUpNative(url) {
+  return new Promise(function (res, rej) {
+    if (!N || !N.eleUp) return rej(new Error("这个版本不支持搬运店铺，请更新 App"));
+    var id = ++ELEM.seq;
+    var t = setTimeout(function () { if (ELEM.cb[id]) { delete ELEM.cb[id]; rej(new Error("上传图片超时")); } }, 90000);
+    ELEM.cb[id] = { res: function (v) { clearTimeout(t); res(v); }, rej: function (e) { clearTimeout(t); rej(e); } };
+    try { N.eleUp(String(id), String(url)); } catch (e) { clearTimeout(t); delete ELEM.cb[id]; rej(e); }
+  });
+}
+function eleShowLogin() {
+  if (!N || !N.eleShow) { toast("这个版本不支持搬运店铺，请更新 App"); return; }
+  try { N.eleShow("1", ""); } catch (e) { toast("打不开淘宝闪购窗口"); }
+}
+function eleReload() {
+  if (!N || !N.eleReload) { toast("这个版本不支持搬运店铺，请更新 App"); return; }
+  try { N.eleReload("1", ""); } catch (e) { }
+  toast("正在刷新淘宝闪购窗口…");
+  eleLog("正在刷新淘宝闪购窗口…");
+}
+
+/* ---------- 在淘宝闪购窗口里执行的 mtop 调用（和电脑端 elecore.py 的 _JS_CALL 一样） ---------- */
+async function eleJsCallImpl(req) {
+  try {
+    var api = req.api, data = req.data || {};
+    var lib = (window.lib && window.lib.mtop) || (window.top && window.top.lib && window.top.lib.mtop);
+    if (!lib) return { __err: "页面里没有 mtop SDK（可能页面还没加载完）" };
+    try {
+      if (lib.config) { lib.config.mainDomain = "ele.me"; lib.config.subDomain = ""; lib.config.prefix = "nrshop"; lib.config.H5Request = true; }
+    } catch (e) { }
+    var tk = "";
+    try { var mm = document.cookie.match(/(?:^|;\s*)OUTER_AUTH_LOGIN=([^;]*)/); if (mm) tk = decodeURIComponent(mm[1]); } catch (e) { }
+    var head = { "x-ele-platform": "eb" };
+    if (tk) head["x-ele-eb-token"] = tk;
+    var res = await new Promise(function (resolve) {
+      var done = false;
+      var finish = function (v) { if (!done) { done = true; resolve(v); } };
+      try {
+        var p = lib.request({ api: api, v: "1.0", type: "POST", dataType: "json", data: data, headers: head, ecode: 1 });
+        if (p && p.then) {
+          p.then(function (x) { finish(x); }).catch(function (e) {
+            var msg = (e && (e.message || e.ret)) || String(e);
+            var dd = null;
+            try { dd = e && e.data; } catch (x) { }
+            if (dd && typeof dd === "object") { msg = dd.errMessage || dd.errMsg || dd.message || msg; }
+            else if (typeof dd === "string" && dd) { msg = dd; }
+            finish({ __err: String(msg), __data: dd || null });
+          });
+        } else { finish(p || { __err: "empty" }); }
+      } catch (e) { finish({ __err: "mtop-ex:" + String(e) }); }
+      setTimeout(function () { finish({ __err: "mtop-timeout-25s" }); }, 25000);
+    });
+    try { return JSON.parse(JSON.stringify(res)); } catch (e) { return { __err: "serialize:" + String(e) }; }
+  } catch (e) { return { __err: String(e) }; }
+}
+/* 查类目必填属性并在页面里瘦身（同电脑端 _JS_PROPS） */
+async function eleJsPropsImpl(req) {
+  try {
+    var api = req.api, data = req.data || {}, kw = req.kw || "";
+    var lib = (window.lib && window.lib.mtop) || (window.top && window.top.lib && window.top.lib.mtop);
+    if (!lib) return { __err: "页面里没有 mtop SDK" };
+    try {
+      if (lib.config) { lib.config.mainDomain = "ele.me"; lib.config.subDomain = ""; lib.config.prefix = "nrshop"; lib.config.H5Request = true; }
+    } catch (e) { }
+    var tk = "";
+    try { var mm = document.cookie.match(/(?:^|;\s*)OUTER_AUTH_LOGIN=([^;]*)/); if (mm) tk = decodeURIComponent(mm[1]); } catch (e) { }
+    var head = { "x-ele-platform": "eb" };
+    if (tk) head["x-ele-eb-token"] = tk;
+    var res = await new Promise(function (resolve) {
+      var done = false;
+      var finish = function (v) { if (!done) { done = true; resolve(v); } };
+      try {
+        var p = lib.request({ api: api, v: "1.0", type: "POST", dataType: "json", data: data, headers: head, ecode: 1 });
+        if (p && p.then) {
+          p.then(function (x) { finish(x); }).catch(function (e) {
+            var msg = (e && (e.message || e.ret)) || String(e);
+            try { if (e && e.data && typeof e.data === "object") msg = e.data.errMessage || msg; } catch (x) { }
+            finish({ __err: String(msg) });
+          });
+        } else { finish(p || { __err: "empty" }); }
+      } catch (e) { finish({ __err: "mtop-ex:" + String(e) }); }
+      setTimeout(function () { finish({ __err: "mtop-timeout-25s" }); }, 25000);
+    });
+    if (res && res.__err) return res;
+    var list = res && res.data ? (res.data.data || res.data.list || res.data.propertyList || res.data) : null;
+    if (!(list && list.length != null && typeof list !== "string")) return { ok: true, req: [], raw: JSON.stringify(res).slice(0, 200) };
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || !(p.required || p.requiredProp)) continue;
+      var pv = p.propertyValues || [];
+      var vals = [];
+      for (var j = 0; j < pv.length; j++) { var v = pv[j] || {}; vals.push({ id: v.valueId, t: String(v.valueData != null ? v.valueData : (v.valueText || "")) }); }
+      var hit = [];
+      if (kw) { for (var k = 0; k < vals.length; k++) { var vt = vals[k].t; if (vt && vt.length >= 2 && kw.indexOf(vt) >= 0) hit.push(vals[k]); if (hit.length >= 16) break; } }
+      out.push({ propId: p.propertyId, propText: p.propertyName || "", enumProp: !!p.enumProp, inputProp: !!p.inputProp,
+        multiSelect: !!p.multiSelect, hit: hit, vals: vals.slice(0, 200), total: vals.length });
+    }
+    return { ok: true, req: out };
+  } catch (e) { return { __err: String(e) }; }
+}
+async function eleMtop(api, data, method, ms) {
+  var code = "(" + eleJsCallImpl.toString() + ")(" + JSON.stringify({ api: api, data: data || {}, method: method || "GET" }) + ")";
+  var r = await eleEval(code, ms || 40000);
+  return r || { __err: "淘宝闪购窗口没有返回" };
+}
+function eleRet(r) {
+  if (!r || typeof r !== "object") return { ok: false, err: "没有返回", msg: "没有返回" };
+  if (r.__err) return { ok: false, err: String(r.__err), msg: String(r.__err) };
+  var ret = r.ret;
+  if (ret && ret.length) {
+    var s0 = String(ret[0]);
+    if (s0.indexOf("SUCCESS") >= 0) return { ok: true, err: "", code: s0 };
+    var d = r.data || {};
+    var msg = d.errMessage || d.errMsg || d.message || s0;
+    return { ok: false, err: s0, msg: String(msg || s0) };
+  }
+  if (r.api && r.data !== undefined) return { ok: true, err: "", code: "SUCCESS::调用成功" };
+  return { ok: false, err: "unknown", msg: "接口没给结果" };
+}
+function eleFindKey(obj, keys, depth) {
+  depth = depth || 0;
+  if (depth > 6 || obj == null || typeof obj !== "object") return null;
+  if (Object.prototype.toString.call(obj) === "[object Array]") {
+    for (var i = 0; i < obj.length && i < 20; i++) { var q = eleFindKey(obj[i], keys, depth + 1); if (q != null && q !== "") return q; }
+    return null;
+  }
+  for (var j = 0; j < keys.length; j++) { var k = keys[j]; if (obj[k] !== undefined && obj[k] !== null && obj[k] !== "" && obj[k] !== 0 && obj[k] !== "0") return obj[k]; }
+  for (var kk in obj) {
+    if (!Object.prototype.hasOwnProperty.call(obj, kk)) continue;
+    var v = obj[kk];
+    if (v && typeof v === "object") { var r = eleFindKey(v, keys, depth + 1); if (r != null && r !== "") return r; }
+  }
+  return null;
+}
+
+/* ---------- 店铺信息（4 个候选接口递归找 sellerId/storeId/店名，同电脑端 shop_info） ---------- */
+async function eleShopInfo() {
+  var tries = [
+    ["mtop.ele.newretail.ebai.ShopReadMtopService.getShopInfo", {}, "GET"],
+    ["mtop.ele.newretail.ebai.AccountReadMtopService.getShopUserInfo", {}, "GET"],
+    ["mtop.ele.newretail.shop.getSellerInfo", { sellerParam: JSON.stringify({ includeInfo: true }) }, "POST"],
+    ["mtop.ele.newretail.ebai.AccountShopCookieService.getAccountInfo", {}, "GET"]
+  ];
+  var found = {}, errs = [];
+  for (var i = 0; i < tries.length; i++) {
+    var t = tries[i];
+    var r = await eleMtop(t[0], t[1], t[2]);
+    var rt = eleRet(r);
+    if (!rt.ok) { errs.push(t[0].split(".").pop() + "→" + String(rt.msg).slice(0, 80)); continue; }
+    var body = (r && r.data !== undefined) ? r.data : r;
+    var sid = eleFindKey(body, ["sellerId"]);
+    var stid = eleFindKey(body, ["storeId"]);
+    var nm = eleFindKey(body, ["storeName", "shopName", "sellerName"]);
+    if (sid) found.sellerId = sid;
+    if (stid) found.storeId = stid;
+    if (nm) found.name = String(nm);
+    if (found.sellerId && found.storeId) break;
+  }
+  found.__errs = errs.join("；");
+  return found;
+}
+
+/* ---------- 连接 / 检查 ---------- */
+async function eleCheck() {
+  if (!N || !N.eleEval) { toast("这个版本不支持搬运店铺，请更新 App"); return false; }
+  eleLog("正在检查淘宝闪购登录状态…");
+  eleStat("正在连接淘宝闪购…");
+  try {
+    var has = false, info = null;
+    for (var i = 0; i < 25; i++) {
+      try {
+        info = await eleEval("(function(){try{var l=window.lib&&window.lib.mtop;return {has:!!l,url:location.href,title:document.title};}catch(e){return {has:false,err:String(e)}}})()", 10000);
+      } catch (e) { info = null; }
+      if (info && info.has) { has = true; break; }
+      await eleSleep(1000);
+    }
+    if (!has) {
+      var iu = (info && (info.url || info.err)) || "";
+      eleLog("淘宝闪购页面还没就绪：" + iu);
+      if (iu && iu.indexOf("eb_login") >= 0) eleStat("还没登录：上面填手机号 → 获取验证码 → 填 6 位验证码 → 登录");
+      else eleStat("淘宝闪购窗口还没准备好：点「刷新淘宝闪购窗口」或「打开淘宝闪购窗口」");
+      toast("淘宝闪购还没准备好，先登录一下");
+      return false;
+    }
+    var sh = await eleShopInfo();
+    if (!sh.sellerId || !sh.storeId) {
+      ELEM.shop = null; eleLSave("mtgj_ele_shop", null); eleRenderShop();
+      eleLog("没读到店铺信息，可能还没登录：" + String(sh.__errs || "").slice(0, 120));
+      eleStat("还没登录：上面填手机号 + 验证码登录，或点「打开淘宝闪购窗口」手动登录");
+      return false;
+    }
+    ELEM.shop = { sellerId: sh.sellerId, storeId: sh.storeId, name: sh.name || "" };
+    eleLSave("mtgj_ele_shop", ELEM.shop);
+    eleRenderShop();
+    eleLog("已连接淘宝闪购：" + (sh.name || "") + "（sellerId " + sh.sellerId + " / storeId " + sh.storeId + "）");
+    toast("已连接淘宝闪购：" + (sh.name || "店铺"));
+    eleStat("");
+    return true;
+  } catch (e) {
+    var em = String(e && e.message || e);
+    eleLog("检查连接出错：" + em);
+    eleStat("连接出错：" + em);
+    return false;
+  }
+}
+
+/* ---------- 手机号 + 验证码登录（在淘宝闪购窗口里自动填，同电脑端 send_sms_code / sms_login） ---------- */
+async function eleNowUrl() {
+  try { return String(await eleEval("location.href", 8000)); } catch (e) { return ""; }
+}
+async function eleLoginSend() {
+  var ph = String(($("elePhone") || {}).value || "").replace(/\D/g, "");
+  if (!/^1[3-9]\d{9}$/.test(ph)) return toast("手机号格式不对，请输入 11 位手机号");
+  try { localStorage.setItem("mtgj_ele_phone", ph); } catch (e) { }
+  eleStat("正在让淘宝闪购发验证码…");
+  eleLog("手机号 " + ph.slice(0, 3) + "****" + ph.slice(7) + " → 正在获取验证码…");
+  try {
+    var u0 = await eleNowUrl();
+    if (u0 && u0.indexOf("eb_login") < 0) {
+      eleLog("页面不在登录页（" + u0.slice(0, 80) + "），先刷新淘宝闪购窗口…");
+      if (N && N.eleReload) N.eleReload("1", "");
+      await eleSleep(4500);
+      u0 = await eleNowUrl();
+      if (u0 && u0.indexOf("eb_login") < 0) {
+        var ok0 = await eleCheck();
+        if (ok0) return;
+      }
+    }
+    var code = "(" + eleSendImpl.toString() + ")(" + JSON.stringify(ph) + ")";
+    var r = await eleEval(code, 40000);
+    if (r && r.ok) {
+      eleStat("验证码已发送：看手机短信，把 6 位验证码填到下面再点「登录」");
+      eleLog("验证码已发送（" + (r.msg || "") + "）");
+      toast("验证码已发送，请看手机短信");
+    } else {
+      var m = (r && r.msg) || "没发出去";
+      eleStat("没发出去：" + String(m).slice(0, 60));
+      eleLog("获取验证码失败：" + m);
+      toast("没发出去：" + String(m).slice(0, 50));
+    }
+  } catch (e) {
+    var em = String(e && e.message || e);
+    eleStat("获取验证码出错：" + em);
+    eleLog("获取验证码出错：" + em);
+    toast("获取验证码出错：" + em.slice(0, 40));
+  }
+}
+async function eleSendImpl(phone) {
+  try {
+    var sl = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    if (location.href.indexOf("eb_login") < 0) return { already: true, logged_in: true, msg: "已经是登录状态了" };
+    if (document.getElementById("code-input-1")) return { ok: true, sent: true, msg: "验证码已经发过了，直接输收到的 6 位验证码" };
+    var inp = null;
+    for (var i = 0; i < 12 && !inp; i++) {
+      inp = document.querySelector('input[placeholder="请输入您的手机号"]');
+      if (!inp) await sl(600);
+    }
+    if (!inp) return { ok: false, msg: "没找到手机号输入框（页面还没加载完，稍等再点一次）" };
+    var act = document.querySelector(".eb-login-type-item-active");
+    if (!act || (act.innerText || "").trim() !== "手机号") {
+      var items = document.querySelectorAll(".eb-login-type-item");
+      for (var j = 0; j < items.length; j++) { if ((items[j].innerText || "").trim() === "手机号") { items[j].click(); break; } }
+      await sl(700);
+      inp = document.querySelector('input[placeholder="请输入您的手机号"]') || inp;
+    }
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    inp.focus(); setter.call(inp, phone);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    await sl(350);
+    var c = document.querySelector(".eb-login-policy-checkbox");
+    var ticked = !!(c && (c.className || "").indexOf("checked") >= 0);
+    if (!ticked) { var tr = document.querySelector(".eb-login-policy-trigger"); if (tr) tr.click(); await sl(350); }
+    var btn = document.querySelector(".eb-login-button"); if (btn) btn.click();
+    await sl(2500);
+    if (!document.getElementById("code-input-1")) {
+      var mb = document.querySelectorAll(".ant-modal .ant-btn-primary");
+      if (mb.length) { mb[mb.length - 1].click(); await sl(1200); }
+    }
+    var okc = !!document.getElementById("code-input-1");
+    var msg = "";
+    if (!okc) {
+      document.querySelectorAll(".ant-message-notice-content, .ant-message span, .eb-login-error-tip, .ant-modal-body, .ant-form-item-explain").forEach(function (e) {
+        var t = (e.innerText || "").trim(); if (t && msg.indexOf(t) < 0) msg += (msg ? " | " : "") + t;
+      });
+    }
+    return { ok: okc, sent: okc, msg: okc ? "验证码已发送，请查看手机短信" : (msg || "没发出去（页面没反应），请再点一次「获取验证码」试试") };
+  } catch (e) { return { ok: false, msg: String(e) }; }
+}
+async function eleLoginSubmit() {
+  var cd = String(($("eleCode") || {}).value || "").replace(/\D/g, "");
+  if (cd.length !== 6) return toast("请输入 6 位短信验证码");
+  eleStat("正在提交验证码登录…");
+  eleLog("正在提交验证码…");
+  try {
+    var code = "(" + eleFillCodeImpl.toString() + ")(" + JSON.stringify(cd) + ")";
+    var r = await eleEval(code, 30000);
+    if (!r || !r.ok) {
+      var m = (r && r.msg) || "没有验证码输入框";
+      eleStat("提交失败：" + m);
+      eleLog("提交验证码失败：" + m);
+      return toast("提交失败：" + String(m).slice(0, 40));
+    }
+    var left = false;
+    for (var i = 0; i < 30; i++) {
+      await eleSleep(1000);
+      var u = await eleNowUrl();
+      if (u && u.indexOf("eb_login") < 0) { left = true; break; }
+    }
+    if (!left) {
+      var pmsg = "";
+      try { pmsg = String(await eleEval("(function(){var s=[];document.querySelectorAll('.ant-message-notice-content, .ant-message span, .eb-login-error-tip, .ant-modal-body, .ant-form-item-explain').forEach(function(e){var t=(e.innerText||'').trim();if(t&&s.indexOf(t)<0)s.push(t);});return s.join(' | ');})()", 8000) || ""); } catch (e) { }
+      eleStat("没登录成功：" + (pmsg || "验证码可能不对或过期") + "，请重新获取验证码");
+      eleLog("没登录成功：" + (pmsg || "验证码可能不对或过期"));
+      try { if (N && N.eleReload) N.eleReload("1", ""); } catch (e) { }
+      return toast("没登录成功：" + String(pmsg || "验证码可能不对或过期").slice(0, 40));
+    }
+    await eleSleep(2500);
+    eleLog("登录页已过，正在验证登录…");
+    await eleCheck();
+  } catch (e) {
+    var em = String(e && e.message || e);
+    eleStat("提交验证码出错：" + em);
+    eleLog("提交验证码出错：" + em);
+  }
+}
+async function eleFillCodeImpl(code) {
+  try {
+    var boxes = [];
+    for (var i = 1; i <= 6; i++) { var e = document.getElementById("code-input-" + i); if (e) boxes.push(e); }
+    if (!boxes.length) return { ok: false, msg: "还没到输验证码这一步（先点「获取验证码」）" };
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    boxes[0].focus();
+    for (var j = 0; j < code.length && j < boxes.length; j++) {
+      var b = boxes[j], ch = code.charAt(j);
+      setter.call(b, ch);
+      b.dispatchEvent(new Event("input", { bubbles: true }));
+      b.dispatchEvent(new KeyboardEvent("keydown", { key: ch, keyCode: ch.charCodeAt(0), bubbles: true }));
+      b.dispatchEvent(new KeyboardEvent("keyup", { key: ch, keyCode: ch.charCodeAt(0), bubbles: true }));
+      await new Promise(function (r) { setTimeout(r, 120); });
+    }
+    return { ok: true, n: boxes.length };
+  } catch (e) { return { ok: false, msg: String(e) }; }
+}
+
+/* ---------- 已有商品（查重）+ 类目树 ---------- */
+async function eleExisting() {
+  var sh = ELEM.shop, out = {}, page = 1, ps = 50;
+  while (page <= 200) {
+    var q = { sellerId: sh.sellerId, storeIds: JSON.stringify([sh.storeId]), pageNum: page, pageSize: ps, titleWithoutSplitting: true };
+    var r = await eleMtop("mtop.ele.newretail.item.pageQuery", q, "GET");
+    var rt = eleRet(r);
+    if (!rt.ok) { if (page === 1) eleLog("读淘闪已有商品失败：" + String(rt.msg).slice(0, 80)); break; }
+    var body = (r && r.data) || {}, rows = [], total = 0;
+    if (Object.prototype.toString.call(body) === "[object Array]") rows = body;
+    else {
+      var ks = ["data", "list", "records", "items"];
+      for (var i = 0; i < ks.length; i++) { if (Object.prototype.toString.call(body[ks[i]]) === "[object Array]") { rows = body[ks[i]]; break; } }
+      total = body.total || body.totalCount || body.count || 0;
+    }
+    for (var j = 0; j < rows.length; j++) {
+      var x = rows[j] || {};
+      var bc = String(x.barCode || x.barcode || "");
+      if (bc) out[bc] = 1;
+    }
+    if (!rows.length) break;
+    if (total && page * ps >= total) break;
+    if (rows.length < ps) break;
+    page++;
+    await eleSleep(250);
+  }
+  return out;
+}
+async function eleLoadCats(force) {
+  if (!force && ELEM.catIdx && ELEM.catIdx.length) return ELEM.catIdx;
+  var cached = eleLS("mtgj_ele_cats", null);
+  if (!force && cached && cached.length) { ELEM.catIdx = cached; return cached; }
+  var r = await eleMtop("mtop.ele.newretail.item.querycatetree", {}, "POST");
+  var rt = eleRet(r);
+  if (!rt.ok) throw new Error("读淘宝闪购类目失败：" + String(rt.msg).slice(0, 80));
+  var raw = (r.data && r.data.data) || [];
+  var out = [];
+  var walk = function (node, path, depth) {
+    var nm = node.categoryName || "";
+    var cur = path.concat([nm]);
+    var kids = (depth < 4) ? (node.childNodes || node.children || []) : [];
+    if (kids.length) { for (var i = 0; i < kids.length; i++) walk(kids[i], cur, depth + 1); }
+    else out.push({ id: node.categoryId, name: nm, path: cur });
+  };
+  for (var i = 0; i < raw.length; i++) walk(raw[i], [], 0);
+  ELEM.catIdx = out;
+  eleLSave("mtgj_ele_cats", out);
+  return out;
+}
+
+/* ---------- 类目匹配（和电脑端 _ele_match_cate 一模一样：关键词别名表 + 模糊打分） ---------- */
+function eleClean(s) { return String(s == null ? "" : s).replace(/[⚡️⭐️☂️⌚️\s（）()，,、\/\\\-]/g, "").toLowerCase(); }
+function eleBigrams(s) {
+  s = String(s || "");
+  if (s.length < 2) return s ? [s] : [];
+  var out = [];
+  for (var i = 0; i < s.length - 1; i++) out.push(s.substr(i, 2));
+  return out;
+}
+var ELE_CATE_ALIAS = [
+  [["延时套环", "套环", "情趣环", "指套"], 201232817],
+  [["延时湿巾"], 202001503],
+  [["验孕", "早早孕"], 201752101],
+  [["避孕套", "安全套", "套套", "杜蕾斯", "冈本", "杰士邦", "第六感", "名流"], 201222035],
+  [["润滑"], 201223442],
+  [["延时", "持久"], 202002106],
+  [["制服", "女仆", "秘书", "护士", "学生", "旗袍", "古风", "女警", "夜店", "OL", "职业装"], 202001504],
+  [["丝袜", "长筒", "吊袜", "网袜"], 202003108],
+  [["睡衣"], 202017201],
+  [["连体", "吊带", "网衣", "情趣内衣", "内衣套装"], 202009804],
+  [["内裤", "文胸"], 202001006],
+  [["跳蛋", "蜜豆"], 201232508],
+  [["震动棒", "AV棒", "炮机", "入体震动", "手动震动", "蠕动", "夹吸"], 201230623],
+  [["吸舔", "吮吸", "舌舔", "口娇", "口交"], 201217432],
+  [["仿真", "阳具", "假阳具"], 201219929],
+  [["飞机杯", "名器", "手握"], 201218225],
+  [["倒模", "半身", "丰乳肥臀"], 201232714],
+  [["后庭"], 202008804],
+  [["前列腺"], 201229628],
+  [["SM", "捆绑", "束缚", "项圈", "乳夹", "鞭", "手拍", "口球", "口枷", "眼罩", "头套", "电击", "蜡烛", "滴蜡", "另类玩具"], 202010403],
+  [["快感增强", "增强"], 201232918],
+  [["私处", "护理", "清洁"], 202007003],
+  [["精油", "香氛", "香水", "按摩", "SPA"], 202007604],
+  [["情侣游戏", "两性互动", "骰子", "扑克", "调情"], 201232918],
+  [["缩阴"], 202014603],
+  [["丰乳", "胸部", "挑逗"], 201229926],
+  [["异型套", "另类", "异形", "配饰"], 202001304]
+];
+function eleMatchCate(p, f, catIdx) {
+  var r = ELEM.rules || {};
+  var dc = String(r.default_cate || "").trim();
+  var shopCat = String(p.tagName || p.cat || "").trim();
+  if (!catIdx || !catIdx.length) return { cateId: dc || null, name: dc ? "默认类目" : "" };
+  var raw = String(f.category || "");
+  var parts = raw.split(/[,，>＞\/、|]+/), segs = [];
+  for (var i = 0; i < parts.length; i++) { var t = parts[i].trim(); if (t) segs.push(t); }
+  var toksW = [];
+  if (segs.length) {
+    if (segs.length >= 2) {
+      toksW.push([eleClean(segs[segs.length - 1]), 3]);
+      for (var a = 1; a < segs.length - 1; a++) toksW.push([eleClean(segs[a]), 1]);
+    } else toksW.push([eleClean(segs[0]), 3]);
+  }
+  if (shopCat) toksW.push([eleClean(shopCat), 2]);
+  var tw2 = [];
+  for (var b = 0; b < toksW.length; b++) if (toksW[b][0]) tw2.push(toksW[b]);
+  toksW = tw2;
+  var byId = {};
+  for (var c = 0; c < catIdx.length; c++) byId[String(catIdx[c].id)] = catIdx[c];
+  var bestRule = null, bestW = 0;
+  for (var d = 0; d < ELE_CATE_ALIAS.length; d++) {
+    var kws = ELE_CATE_ALIAS[d][0], cid = ELE_CATE_ALIAS[d][1];
+    if (!byId[String(cid)]) continue;
+    var w = 0;
+    for (var e = 0; e < toksW.length; e++) {
+      var tk = toksW[e][0], tw = toksW[e][1];
+      if (tw > w) {
+        for (var g = 0; g < kws.length; g++) { if (tk.indexOf(kws[g]) >= 0) { w = tw; break; } }
+      }
+    }
+    if (w > bestW) { bestW = w; bestRule = cid; }
+  }
+  if (bestRule) return { cateId: bestRule, name: byId[String(bestRule)].name };
+  if (!toksW.length) return { cateId: dc || null, name: dc ? "默认类目" : "" };
+  var best = null, bestS = 0;
+  for (var x = 0; x < catIdx.length; x++) {
+    var cc = catIdx[x], ln = eleClean(cc.name);
+    if (!ln) continue;
+    var pn = eleClean((cc.path || [cc.name]).join("/"));
+    var sc = 0;
+    for (var y = 0; y < toksW.length; y++) {
+      var tt = toksW[y][0];
+      if (tt.length < 2) continue;
+      if (tt === ln) sc += 1000 + ln.length;
+      else if (ln.indexOf(tt) >= 0) sc += 400 + tt.length;
+      else if (tt.indexOf(ln) >= 0) sc += 300 + ln.length;
+      else if (pn.indexOf(tt) >= 0) sc += 200 + tt.length;
+      else {
+        var bg1 = eleBigrams(tt), bg2 = eleBigrams(ln);
+        if (bg1.length && bg2.length) {
+          var inter = 0, seen = {};
+          for (var z = 0; z < bg1.length; z++) { if (!seen[bg1[z]] && bg2.indexOf(bg1[z]) >= 0) { inter++; seen[bg1[z]] = 1; } }
+          var ov = inter / Math.min(bg1.length, bg2.length);
+          if (ov >= 0.5) sc += Math.floor(60 * ov);
+        }
+      }
+    }
+    if (sc > bestS) { bestS = sc; best = cc; }
+  }
+  if (best && bestS >= 60) return { cateId: best.id, name: best.name };
+  if (dc) return { cateId: dc, name: "默认类目" };
+  return { cateId: null, name: "" };
+}
+
+/* ---------- 必填类目属性（同电脑端 _ele_make_props） ---------- */
+function elePropTextDefault() {
+  return { "有效期": "3年", "使用截止日期": "见包装", "生产日期": "见包装", "生产企业": "见包装", "生产企业名称": "见包装",
+    "执行标准号": "见包装", "注册证号": "见包装", "备案编号/注册证号": "见包装", "型号": "通用" };
+}
+async function eleMakeProps(cateId, title, cateName) {
+  var ck = String(cateId);
+  var req = ELEM.propsCache[ck];
+  if (!req) {
+    var seller = ELEM.shop ? ELEM.shop.sellerId : "";
+    var store = ELEM.shop ? ELEM.shop.storeId : "";
+    var arg = { api: "mtop.ele.newretail.category.queryPropertyDetail",
+      data: { categoryId: Number(cateId), businessFormId: 1, sellerId: seller, storeId: store, hiddenProp: true }, kw: String(title || "").slice(0, 60) };
+    var code = "(" + eleJsPropsImpl.toString() + ")(" + JSON.stringify(arg) + ")";
+    var res = null;
+    for (var i = 0; i < 3; i++) {
+      try { res = await eleEval(code, 40000); } catch (e) { res = { __err: String(e && e.message || e) }; }
+      if (res && !res.__err) break;
+      var es = String((res && res.__err) || "");
+      if (/ABORT|接口异常|timeout/i.test(es)) { await eleSleep(1200 + i * 1000); continue; }
+      break;
+    }
+    if (!res || res.__err) {
+      eleLog("读类目必填属性失败（" + String(res && res.__err || "").slice(0, 80) + "），先按空属性提交");
+      req = [];
+    } else req = res.req || [];
+    ELEM.propsCache[ck] = req;
+  }
+  var TEXT_DEF = elePropTextDefault();
+  var out = [];
+  for (var j = 0; j < req.length; j++) {
+    var p = req[j], pid = p.propId, ptext = p.propText || "";
+    var enumP = !!p.enumProp, hit = p.hit || [], vals = p.vals || [];
+    var vId = null, vText = null;
+    if (hit.length) { vId = hit[0].id; vText = hit[0].t; }
+    else if (enumP) {
+      var wants = ["其他", "其它", "通用", "均码", "否", "无"], pref = null;
+      for (var w = 0; w < wants.length && !pref; w++) {
+        for (var v = 0; v < vals.length; v++) { if (vals[v].t === wants[w]) { pref = vals[v]; break; } }
+      }
+      if (!pref && vals.length) pref = vals[0];
+      if (pref) { vId = pref.id; vText = pref.t; }
+      else if (p.inputProp) { vId = -1; vText = "其他"; }
+    }
+    if ((vId === null || vId === undefined) && (vText === null || vText === "")) {
+      var specNames = ["规格", "规格（型号）", "包装规格", "总净含量（ml）", "尺寸"];
+      var isSpec = false;
+      for (var s = 0; s < specNames.length; s++) if (specNames[s] === ptext) isSpec = true;
+      if (isSpec) {
+        var mm = String(title || "").match(/(\d+(?:\.\d+)?\s*(?:ml|ML|毫升|g|G|克|只|片|粒|个|支|枚|条|袋|盒|瓶))/);
+        vId = -1; vText = (mm && mm[1]) || "常规";
+      } else { vId = -1; vText = TEXT_DEF[ptext] || "其他"; }
+    }
+    if (vId === null || vId === undefined) continue;
+    out.push({ propId: pid, propText: ptext, valueId: vId, valueText: String(vText) });
+  }
+  return out;
+}
+
+/* ---------- 建品（同电脑端 add_item / _ele_add_once） ---------- */
+async function eleAddOnce(dto) {
+  var last = "", full = "";
+  for (var i = 0; i < 3; i++) {
+    var rr = await eleMtop("mtop.ele.newretail.channel.item.create", { itemAddDTO: JSON.stringify(dto) }, "POST");
+    var rt = eleRet(rr);
+    if (rt.ok) {
+      var body = rr && rr.data;
+      if (body && body.data && typeof body.data === "object") body = body.data;
+      var iid = body ? (body.itemId || body.id) : null;
+      return { ok: true, itemId: iid };
+    }
+    last = rt.msg || rt.err || "unknown";
+    try { full = JSON.stringify(rr).slice(0, 400); } catch (e) { full = ""; }
+    if (/ABORT|接口异常|系统开小差|timeout/i.test(last)) { await eleSleep(1500 + i * 1500); continue; }
+    break;
+  }
+  return { ok: false, msg: last, full: full };
+}
+
+/* ---------- 上传一张图到淘宝闪购图床（原生动下载美团图 → 传 kunlun），失败退回原链接 ---------- */
+async function eleMirror(src) {
+  src = String(src || "").trim();
+  if (!src) return "";
+  if (ELEM.imgCache[src]) return ELEM.imgCache[src];
+  var out = src;
+  try {
+    var u2 = await eleUpNative(src);
+    if (u2 && typeof u2 === "string" && u2.indexOf("http") === 0) out = u2;
+  } catch (e) { }
+  if (Object.keys(ELEM.imgCache).length < 3000) ELEM.imgCache[src] = out;
+  return out;
+}
+
+/* ---------- 搬一个商品（同电脑端 _ele_one） ---------- */
+async function eleOne(p, ctx) {
+  var spu = String(p.id);
+  var d = await api("detail", [spu, CFG.poi]);
+  if (!d) return { st: "fail", msg: "读不到美团商品详情" };
+  var sku = (d.skus && d.skus[0]) || {};
+  var cat = d.category || {};
+  var title = String(d.spTitle || d.name || nameOf(p) || "").trim();
+  if (!title) return { st: "fail", msg: "没有商品名" };
+  var f = {
+    name: title,
+    sub: d.productNameSupplement || "",
+    category: String(cat.categoryNamePath || cat.categoryName || p.tagName || ""),
+    upc: String(sku.upcCode || p.upcCode || "").trim(),
+    code: String(sku.shelfNum || "").trim(),
+    price: sku.price, stock: sku.stock
+  };
+  var rules = ctx.rules;
+  var barcode = String(rules.barcode_src === "upc" ? f.upc : (f.code || f.upc)).trim();
+  if (barcode && (ctx.existing[barcode] || ctx.seen[barcode])) return { st: "skip", msg: "淘闪已有相同条码 " + barcode + "，跳过" };
+  var price = parseFloat(String(f.price == null ? "" : f.price).replace("￥", "").trim() || "0");
+  if (isNaN(price)) price = 0;
+  price = Math.round(price * 100) / 100;
+  if (!(price > 0)) return { st: "fail", msg: "美团这个商品没有价格" };
+  var st = stateOf(p);
+  var on = rules.shelf_rule === "on" ? true : (rules.shelf_rule === "off" ? false : st === 1);
+  var qty;
+  if (rules.stock_rule === "fix") qty = parseInt(rules.fix_stock || 9999, 10) || 9999;
+  else { qty = parseInt(f.stock == null ? "0" : f.stock, 10); if (isNaN(qty) || qty < 0) qty = 0; }
+  var mt = eleMatchCate(p, f, ctx.catIdx);
+  if (!mt.cateId) return { st: "fail", msg: "没匹配到淘宝闪购类目（美团分类：" + String(f.category || "").slice(0, 30) + "），可在「默认类目ID」填一个再搬" };
+  var mains = String(d.picture || "").split(","), m2 = [];
+  for (var i = 0; i < mains.length; i++) { var u0 = mains[i].trim(); if (u0) m2.push(u0); }
+  mains = m2.slice(0, 10);
+  var dets = String(d.picContent || "").split(","), d2 = [];
+  for (var j = 0; j < dets.length; j++) { var u1 = dets[j].trim(); if (u1) d2.push(u1); }
+  dets = d2.slice(0, 30);
+  if (!mains.length && p.picture) mains = [String(p.picture).split(",")[0].trim()];
+  if (!mains.length) return { st: "fail", msg: "这个商品没有主图" };
+  var mainUrls = [];
+  for (var a = 0; a < mains.length; a++) { var um = await eleMirror(mains[a]); if (um) mainUrls.push(um); }
+  var detUrls = [];
+  for (var b = 0; b < dets.length; b++) { var ud = await eleMirror(dets[b]); if (ud) detUrls.push(ud); }
+  var desc = "";
+  for (var c = 0; c < detUrls.length; c++) desc += '<p><img src="' + detUrls[c] + '"/></p>';
+  if (!desc) desc = "<p></p>";
+  var imgs = [];
+  for (var e = 0; e < mainUrls.length; e++) imgs.push({ url: mainUrls[e], isMaster: e === 0 });
+  var sid = /^\d+$/.test(String(ctx.seller)) ? Number(ctx.seller) : ctx.seller;
+  var stid = /^\d+$/.test(String(ctx.store)) ? Number(ctx.store) : ctx.store;
+  var dto = {
+    sellerId: sid, storeId: stid, sceneType: "newHandFormPc", cateId: String(mt.cateId),
+    title: title.slice(0, 50), subTitle: String(f.sub || ""), barCode: barcode, description: desc,
+    images: imgs, itemPropValues: [], itemWeight: 0, isWeight: false,
+    price: price, quantity: qty, status: on ? 0 : -2, customCategoryList: []
+  };
+  var r = await eleAddOnce(dto);
+  if (!r.ok && /必填类目属性|类目属性/.test(String(r.msg || "") + String(r.full || ""))) {
+    try {
+      var props = await eleMakeProps(mt.cateId, title, mt.name);
+      if (props.length) {
+        dto.itemPropValues = props;
+        var ptxt = [];
+        for (var g = 0; g < props.length; g++) ptxt.push(props[g].propText + "=" + props[g].valueText);
+        eleLog("「" + title.slice(0, 18) + "」类目 " + mt.name + " 有 " + props.length + " 个必填属性，已自动填：" + ptxt.join("、"));
+        r = await eleAddOnce(dto);
+      }
+    } catch (ee) { eleLog("自动填类目属性出错：" + String(ee && ee.message || ee).slice(0, 60)); }
+  }
+  if (r.ok) {
+    if (barcode) ctx.seen[barcode] = 1;
+    return { st: "ok", msg: "已搬（类目：" + mt.name + "，价 " + price.toFixed(2) + "，库存 " + qty + "，" + (on ? "上架" : "下架") + "）" };
+  }
+  return { st: "fail", msg: "淘宝闪购没接受：" + String(r.msg || "").slice(0, 180) };
+}
+
+/* ---------- 范围筛选 / 规则存取 / 界面 ---------- */
+function eleLoad() {
+  ELEM.shop = eleLS("mtgj_ele_shop", null);
+  var r = eleLS("mtgj_ele_rules", null) || {};
+  var def = { scope: "on", barcode_src: "upc", dedupe: "1", stock_rule: "sync", shelf_rule: "sync", fix_stock: 9999, limit: "0", default_cate: "", kw: "" };
+  for (var k in def) if (r[k] === undefined || r[k] === null) r[k] = def[k];
+  ELEM.rules = r;
+  try { var ph = localStorage.getItem("mtgj_ele_phone"); if (ph && $("elePhone") && !$("elePhone").value) $("elePhone").value = ph; } catch (e) { }
+  eleRenderRules(); eleRenderShop(); eleRenderLog(); eleProg();
+}
+function eleSaveRules() {
+  if (!ELEM.rules) ELEM.rules = {};
+  var r = ELEM.rules;
+  var g = function (id, d) { var e = $(id); return e ? String(e.value == null ? "" : e.value).trim() : d; };
+  r.scope = g("eleScope", r.scope || "on"); r.kw = g("eleKw", r.kw || "");
+  r.stock_rule = g("eleStock", r.stock_rule || "sync"); r.shelf_rule = g("eleShelf", r.shelf_rule || "sync");
+  r.barcode_src = g("eleBc", r.barcode_src || "upc"); r.dedupe = g("eleDedupe", r.dedupe || "1");
+  r.default_cate = g("eleDefCate", r.default_cate || ""); r.limit = g("eleLimit", r.limit || "0");
+  eleLSave("mtgj_ele_rules", r);
+}
+function eleRenderRules() {
+  var r = ELEM.rules || {};
+  var set = function (id, v) { var e = $(id); if (e && v !== undefined && v !== null) e.value = String(v); };
+  set("eleScope", r.scope); set("eleKw", r.kw); set("eleStock", r.stock_rule); set("eleShelf", r.shelf_rule);
+  set("eleBc", r.barcode_src); set("eleDedupe", r.dedupe); set("eleDefCate", r.default_cate); set("eleLimit", r.limit);
+}
+function eleRenderShop() {
+  var s = ELEM.shop;
+  var t1 = $("eleShopT"), t2 = $("eleTopShop"), t3 = $("eleHomeT");
+  if (s && s.sellerId) {
+    var txt = "已连接：" + (s.name || "淘宝闪购店铺") + "（storeId " + s.storeId + "）";
+    if (t1) t1.innerText = txt;
+    if (t2) t2.innerText = "已连接";
+    if (t3) t3.innerText = txt;
+  } else {
+    if (t1) t1.innerText = "还没连接：上面填手机号 → 获取验证码 → 登录，或点「打开淘宝闪购窗口」手动登录，再点「检查连接」。";
+    if (t2) t2.innerText = "未连接";
+    if (t3) t3.innerText = "把美团店铺的商品（名称 / 主图 / 详情图 / 价格 / 库存 / 上下架 / 条码 / 类目）整店搬到淘宝闪购商家后台。";
+  }
+}
+function eleStat(m) { var e = $("eleStat"); if (e) e.innerText = m || ""; }
+function eleRenderLog() {
+  var e = $("eleLog"); if (!e) return;
+  e.innerText = ELEM.logLines.length ? ELEM.logLines.join("\n") : "（还没有开始）";
+  try { e.scrollTop = e.scrollHeight; } catch (x) { }
+}
+function eleLog(m) {
+  var d = new Date();
+  var t = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2);
+  ELEM.logLines.push(t + " " + m);
+  if (ELEM.logLines.length > 400) ELEM.logLines = ELEM.logLines.slice(-300);
+  eleRenderLog();
+}
+function eleLogClear() { ELEM.logLines = []; eleRenderLog(); }
+function eleProg() {
+  var b = $("eleProg"), t = $("eleProgT");
+  var pc = ELEM.total ? Math.round(ELEM.done * 100 / ELEM.total) : 0;
+  if (b) b.style.width = pc + "%";
+  if (t) t.innerText = (ELEM.total ? ("进度 " + ELEM.done + "/" + ELEM.total + "（" + pc + "%）  成功 " + ELEM.okN + "  跳过 " + ELEM.skipN + "  失败 " + ELEM.failN) : "还没有开始");
+}
+function eleOpenPanel() {
+  var sh = $("eleSheet"); if (sh) sh.className = "sheet on";
+  eleLoad(); eleRenderShop();
+  eleStat(ELEM.running ? "正在搬运中…" : "");
+}
+function eleClosePanel() { var sh = $("eleSheet"); if (sh) sh.className = "sheet"; }
+function eleStop() { ELEM.stop = true; eleStat("正在停止（当前这个搬完就停）…"); }
+
+function elePickRows() {
+  eleSaveRules();
+  var r = ELEM.rules || {};
+  var kw = String(r.kw || "").toLowerCase();
+  var out = [];
+  for (var i = 0; i < PROD.length; i++) {
+    var p = PROD[i], st = stateOf(p);
+    if (r.scope === "on" && st !== 1) continue;
+    if (r.scope === "off" && st !== 2) continue;
+    if (kw) {
+      var hay = (String(nameOf(p) || "") + String(upcOf(p) || "") + String(p.id)).toLowerCase();
+      if (hay.indexOf(kw) < 0) continue;
+    }
+    out.push(p);
+  }
+  return out;
+}
+function elePlan() {
+  if (!PROD.length) { toast("还没有美团商品：先回「商品」页刷新 / 拉取商品"); return []; }
+  var rows = elePickRows();
+  var lim = parseInt((ELEM.rules || {}).limit || "0", 10) || 0;
+  var todo = lim > 0 ? Math.min(lim, rows.length) : rows.length;
+  var t = "按现在选的范围：要搬 " + todo + " 个（美团商品库共 " + PROD.length + " 个）" + (lim > 0 ? ("；先试搬 " + todo + " 个") : "");
+  if ($("elePlanT")) $("elePlanT").innerText = t;
+  toast(t);
+  return rows;
+}
+
+async function eleGo() {
+  if (ELEM.running) return toast("正在搬，别急，等它跑完或点停止");
+  if (!N || !N.eleEval) { toast("这个版本不支持搬运店铺，请更新 App"); return; }
+  if (!PROD.length) return toast("还没有美团商品：先回「商品」页刷新 / 拉取商品");
+  eleLoad(); eleSaveRules();
+  if (!ELEM.shop || !ELEM.shop.sellerId) {
+    var okc = await eleCheck();
+    if (!okc) return;
+  }
+  var rows = elePickRows();
+  if (!rows.length) return toast("这个范围里没有商品，换个范围/关键词");
+  var r = ELEM.rules;
+  var limit = parseInt(r.limit || "0", 10) || 0;
+  if (limit > 0) rows = rows.slice(0, limit);
+  ELEM.running = true; ELEM.stop = false;
+  ELEM.done = 0; ELEM.total = rows.length; ELEM.okN = 0; ELEM.skipN = 0; ELEM.failN = 0; ELEM.fails = [];
+  eleLogClear();
+  eleLog("开始搬运：共 " + rows.length + " 个商品 → 淘宝闪购「" + (ELEM.shop.name || ELEM.shop.storeId) + "」");
+  eleProg();
+  try {
+    if (r.dedupe === "1") {
+      eleStat("正在读淘宝闪购已有商品（查重）…");
+      ELEM.existing = await eleExisting();
+      eleLog("淘闪已有条码 " + Object.keys(ELEM.existing).length + " 个（相同的条码会跳过）");
+    } else ELEM.existing = {};
+    eleStat("正在读淘宝闪购类目树…");
+    var catIdx = await eleLoadCats();
+    eleLog("淘宝闪购类目 " + catIdx.length + " 个（叶子）");
+    var ctx = { rules: r, seller: ELEM.shop.sellerId, store: ELEM.shop.storeId, existing: ELEM.existing, seen: {}, catIdx: catIdx };
+    for (var i = 0; i < rows.length; i++) {
+      if (ELEM.stop) { eleLog("已停止（搬了 " + ELEM.done + " 个）"); break; }
+      var p = rows[i], nm = String(nameOf(p) || p.id);
+      eleStat("正在搬 " + (i + 1) + "/" + rows.length + "：" + nm.slice(0, 20));
+      var res;
+      try { res = await eleOne(p, ctx); } catch (e) { res = { st: "fail", msg: String(e && e.message || e) }; }
+      ELEM.done++;
+      if (res.st === "ok") ELEM.okN++;
+      else if (res.st === "skip") ELEM.skipN++;
+      else { ELEM.failN++; ELEM.fails.push(nm.slice(0, 24) + "：" + String(res.msg || "").slice(0, 80)); }
+      eleLog("[" + ELEM.done + "/" + rows.length + "] " + (res.st === "ok" ? "✓ " : res.st === "skip" ? "— " : "✗ ") + nm.slice(0, 22) + " · " + String(res.msg || ""));
+      eleProg();
+      await eleSleep(300);
+    }
+    eleLog("结束：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
+    if (ELEM.fails.length) eleLog("失败清单：\n" + ELEM.fails.join("\n"));
+    eleStat("结束：成功 " + ELEM.okN + " / 跳过 " + ELEM.skipN + " / 失败 " + ELEM.failN);
+    toast("搬完了：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
+  } catch (e) {
+    var em = String(e && e.message || e);
+    eleLog("出错：" + em);
+    eleStat("出错：" + em);
+    toast("搬运出错：" + em.slice(0, 40));
+  }
+  ELEM.running = false;
+  eleProg();
+}
+try { eleLoad(); } catch (e) { }
 </script>
 <div id="licGate" class="lic"></div>
 <div id="phBig" onclick="bigBgTap(event)" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;width:100%;height:100%;z-index:9999;background:#000;flex-direction:column;align-items:center;justify-content:center">
