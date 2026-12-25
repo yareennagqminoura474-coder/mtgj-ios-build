@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.1.1 · 与安卓 5.87 对齐（详情页选照片改为 App 自绘相册选择器：选完立刻关、逐张读 JPEG，不再卡在系统面板里；上传进度条改到底部 4px 细条 + 小药丸文字，不挡视线）"
+    static let VER = "iOS 2.1.2 · 与安卓 5.88 对齐（选图改走 App 原生桥 pickImages：不再依赖 WebKit 的 <input type=file> 面板；进度药丸自动避开底部按钮条；去掉跑马灯动画防卡；单个商品详情页切后台回来自动恢复）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -50,6 +50,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     // ---- iOS 18.4+ 自绘选图（替代系统 WKFileUploadPanel：在「照片图库」里选完会卡住/丢图）----
     var pickCompletion: (([URL]?) -> Void)?
     var pickKindHint = "image"
+    var pickReqId = ""   // 2.1.2 原生选图桥：JS 传来的请求号，选完原样带回
     var pickPhotoItems: [NSItemProvider] = []
     var pickDoneURLs: [URL] = []
     var pickTotal = 0
@@ -580,6 +581,13 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             pickKindHint = a.isEmpty ? "image" : a
             return
         }
+        if fn == "pickImages" {
+            /* 2.1.2：选图不再靠 WebKit 的 <input type=file>（iPadOS 18.x 上 WKUIDelegate 的 runOpenPanelWith 根本没被系统调，
+               JS 点 fi.click() 一点反应都没有）。JS 直接叫 App：这里弹 App 自己的相册/文件选择器，选完通过 /pick/ 回给页面。
+               didReceive 本来就在主线程，直接开弹。 */
+            startNativePick(kind: a.isEmpty ? "photo" : a, reqId: b)
+            return
+        }
         DispatchQueue.main.async { self.handleJS(fn: fn, a: a, b: b) }
     }
 
@@ -850,7 +858,6 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         else { presentPickPhotos(multi: multi == 1, done: completionHandler) }
     }
 
-    @available(iOS 18.4, *)
     private func presentPickPhotos(multi: Bool, done: @escaping ([URL]?) -> Void) {
         pickCompletion = done
         pickPhotoItems = []
@@ -864,7 +871,31 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         cfg.preferredAssetRepresentationMode = .compatible
         let pk = PHPickerViewController(configuration: cfg)
         pk.delegate = self
+        pk.modalPresentationStyle = .fullScreen
         topPresenter().present(pk, animated: true, completion: nil)
+    }
+
+    /// 2.1.2 原生选图桥：JS 调 MTGJ.pickImages(kind, id) 进来。
+    /// kind: photo=相册多选 / photo1=相册单选（本店边框）/ zip=选压缩包（文件 App）
+    func startNativePick(kind: String, reqId: String) {
+        js1("window.__pickLogAdd && window.__pickLogAdd('nativePick kind=\(kind)');")
+        if pickCompletion != nil {
+            js1("window.__pickLogAdd && window.__pickLogAdd('nativePick busy 上一次还没关');")
+            return
+        }
+        pickReqId = reqId
+        let rid = reqId
+        let deliver: ([URL]?) -> Void = { [weak self] urls in
+            guard let s = self else { return }
+            let names: [String] = (urls ?? []).map { $0.lastPathComponent }
+            var json = "[]"
+            if let d = try? JSONSerialization.data(withJSONObject: names, options: []),
+               let j = String(data: d, encoding: .utf8) { json = j }
+            s.pickReqId = ""
+            s.js1("window.__iosPickResult && window.__iosPickResult(\(s.jsStr(rid)), \(s.jsStr(kind)), \(json));")
+        }
+        if kind == "zip" { presentPickZip(multi: true, done: deliver) }
+        else { presentPickPhotos(multi: kind != "photo1", done: deliver) }
     }
 
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {

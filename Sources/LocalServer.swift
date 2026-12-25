@@ -111,7 +111,21 @@ final class LocalServer {
         var body = Data("not found".utf8)
         var code = "404 Not Found"
         var ctype = "text/plain; charset=utf-8"
-        if path.hasPrefix("/fs/") {
+        if path.hasPrefix("/pick/") {
+            /* 2.1.2 原生选图桥：App 把选好的照片/压缩包写到 tmp/iosPick（或 iosPickZip），页面用同源地址读回来 */
+            let rawName = String(path.dropFirst(6))
+            let name = rawName.removingPercentEncoding ?? rawName
+            if !name.isEmpty, !name.contains("/"), !name.contains(".."), !name.contains("\\") {
+                let fm = FileManager.default
+                let d1 = fm.temporaryDirectory.appendingPathComponent("iosPick", isDirectory: true).appendingPathComponent(name)
+                let d2 = fm.temporaryDirectory.appendingPathComponent("iosPickZip", isDirectory: true).appendingPathComponent(name)
+                if let d = try? Data(contentsOf: d1) {
+                    body = d; code = "200 OK"; ctype = LocalServer.mime(name)
+                } else if let d = try? Data(contentsOf: d2) {
+                    body = d; code = "200 OK"; ctype = LocalServer.mime(name)
+                }
+            }
+        } else if path.hasPrefix("/fs/") {
             /* 本地存档图：Documents 下的文件通过同源 http 给界面显示（Canvas 不跨域） */
             let rawRel = String(path.dropFirst(4))
             let rel = rawRel.removingPercentEncoding ?? rawRel

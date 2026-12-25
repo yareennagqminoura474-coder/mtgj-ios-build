@@ -103,9 +103,8 @@ input[type=text],input[type=search],select{width:100%;border:1px solid #e6e8ee;b
 .upbar button{pointer-events:auto;background:#ff4f86;color:#fff;border:0;border-radius:999px;padding:4px 10px;font-size:12px;flex:0 0 auto;margin-left:6px}
 .upbar .ux{background:transparent;color:#c8ccd6;padding:4px 8px}
 .upbar .utrack{width:100%;height:4px;background:rgba(43,49,64,.12);overflow:hidden}
-.upbar .utrack i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8fb4,#ff4f86);transition:width .2s ease}
-.upbar.ind .utrack i{width:32%;animation:upind 1.05s linear infinite}
-@keyframes upind{0%{transform:translateX(-120%)}100%{transform:translateX(420%)}}
+.upbar .utrack i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8fb4,#ff4f86)}
+.upbar.ind .utrack i{width:100%;opacity:.45}
 /* 这台手机是 Chrome 83 内核，flex 的 gap 不支持，用 margin 兜底 */
 .hd>*+*{margin-left:8px}
 .row>*+*{margin-left:8px}
@@ -1905,6 +1904,7 @@ async function quickHead() {
 /* 后台静默全量：不清列表、不弹进度条，拉完一次性替换 */
 async function silentRefresh() {
   if (!CFG.poi || BUSY || REFBUSY) return;
+  if (typeof anyOverlay === "function" && (anyOverlay() || UPBUSY || BULKUPBUSY)) { AUTOPEND = 1; return; }
   REFBUSY = true;
   try {
     var arr = [], seen = {}, page = 1, total = 0, guard = 0;
@@ -1937,8 +1937,26 @@ async function silentRefresh() {
   REFBUSY = false;
 }
 /* 启动 / 切回前台时调用：先秒查新品；距上次更新超 10 分钟才全量补 */
+/* 详情页 / 选图面板开着、或者正在传图时先不拉数据：否则切一下 App 回来就在背后整库重拉 + 重建 2000 多个卡片，
+   界面直接卡住（「切到别的 App 回来数据全部又得加载、特别卡」的来源之一）。关掉面板后再补上。 */
+var AUTOPEND = 0;
+function anyOverlay() {
+  try {
+    var ids = ["sheet", "phSheet", "bulkEdit", "eleSheet"];
+    for (var i = 0; i < ids.length; i++) {
+      var e = $(ids[i]); if (e && String(e.className).indexOf("on") >= 0) return 1;
+    }
+  } catch (e) { }
+  return 0;
+}
+function autoCheckLater() {
+  if (!AUTOPEND) return;
+  AUTOPEND = 0;
+  setTimeout(function () { try { autoCheck(); } catch (e) { } }, 900);
+}
 function autoCheck() {
   if (!CFG.poi) return;
+  if (anyOverlay() || UPBUSY || BULKUPBUSY) { AUTOPEND = 1; return; }
   quickHead();
   if (!CACHE_T || (Date.now() - CACHE_T) > AUTO_MS) setTimeout(function () { silentRefresh(); }, 1200);
 }
@@ -1947,6 +1965,7 @@ window.__resume = function () {
   try { if (PH_NEED) phRebuildGrid(); } catch (e) { }
   try { refreshStatus(); } catch (e) { }
   try { refreshAutoDelUI(); retryPendingDelete(); } catch (e) { }
+  try { resumeDetail(); } catch (eD) { }
   autoCheck();
   /* 从拼多多存完图切回来：流水线自动配好并跳下一个识图 */
   setTimeout(function () { try { pipelineResume(); } catch (e) { } }, 250);
@@ -2779,10 +2798,28 @@ function showCur() {
     (codeOf(SEL) ? " · 码 " + codeOf(SEL) : "")) : "";
 }
 
+/* ---------- 单个商品详情页断点：切到别的 App / 页面被系统重载后，回来自动回到刚才那个商品的详情 ---------- */
+function detailKey() { return "mtgj_detail_" + (CFG.poi || ""); }
+function saveDetailState(id) { try { localStorage.setItem(detailKey(), JSON.stringify({ t: Date.now(), id: String(id || ""), poi: CFG.poi || "" })); } catch (e) { } }
+function clearDetailState() { try { localStorage.removeItem(detailKey()); } catch (e) { } }
+function resumeDetail() {
+  try {
+    var sh = $("sheet"); if (sh && String(sh.className).indexOf("on") >= 0) return "";          /* 详情页还开着：不用管 */
+    var ph = $("phSheet"); if (ph && String(ph.className).indexOf("on") >= 0) return "";        /* 正在选图（批量/相册）：别抢 */
+    var s = localStorage.getItem(detailKey()); if (!s) return "";
+    var o = JSON.parse(s);
+    if (!o || !o.id || !o.t || (Date.now() - o.t) > 6 * 3600 * 1000) { clearDetailState(); return ""; }
+    if (o.poi && String(o.poi) !== String(CFG.poi || "")) { clearDetailState(); return ""; }
+    if (!prodById(o.id)) return "";
+    openDetail(o.id);
+    return String(o.id);
+  } catch (e) { return ""; }
+}
 async function openDetail(id) {
   var p = prodById(id); if (!p) return;
   CUR = p; SEL = p; CFG.lastSpu = id; setCfg("lastSpu", id); showCur();
   $("sheet").className = "sheet on";
+  saveDetailState(id);
   $("dTitle").textContent = nameOf(p);
   $("dMsg").textContent = "正在读详情…";
   $("dReal").value = realGet(p) == null ? "" : realGet(p);
@@ -2816,7 +2853,7 @@ async function openDetail(id) {
     $("dMsg").textContent = "读详情失败：" + String(e.message || e);
   }
 }
-function closeSheet() { $("sheet").className = "sheet"; }
+function closeSheet() { $("sheet").className = "sheet"; clearDetailState(); try { autoCheckLater(); } catch (e) { } }
 
 function coverTip() { toast("这张已经是封面 —— 想换封面，点别的照片下面的「设封面」"); }
 function renderPics() {
@@ -3176,18 +3213,11 @@ window.__iosPickProg = function (k, n) {
   } catch (e) { }
 };
 /* ---------- 选图（统一入口） ---------- */
-function pickFor(kind) {
-  PICKFOR = kind;
-  pickLog("pickFor " + kind);
-  try { callNative("pickHint", "image", ""); } catch (e0) { }
-  $("fi").value = ""; $("fi").click();
-  pickLog("fi.click 完");
-}
-$("fi").addEventListener("change", async function (e) {
-  var fs = Array.prototype.slice.call(e.target.files || []);
-  pickLog("fi change n=" + fs.length + " kind=" + (PICKFOR || "single"));
+/* 选完照片统一从这里进：系统 <input type=file> 的 change、iOS App 自绘相册（__iosNativePick） */
+async function handlePickedFiles(fs, kind) {
+  pickLog("picked n=" + fs.length + " kind=" + (kind || "single"));
   if (!fs.length) return;
-  var kind = PICKFOR || "single";
+  kind = kind || "single";
   if (kind === "main" || kind === "mainraw" || kind === "detail") return await uploadToPics(kind, fs);
   if (kind === "bulk") {
     toast("批量配图请用「开始配图」：相册里逐个商品选，才能分清哪组图给哪个商品");
@@ -3206,6 +3236,27 @@ $("fi").addEventListener("change", async function (e) {
   });
   if (skip) toast("最多 " + lim + " 张，多的没加");
   renderGrid(); afterPick();
+}
+function pickFor(kind) {
+  PICKFOR = kind;
+  pickLog("pickFor " + kind);
+  /* iOS：不再靠 <input type=file> 弹系统面板（iPadOS 上点了没反应），直接让 App 自己弹相册选择器 */
+  if (typeof window.__iosNativePick === "function") {
+    window.__iosNativePick("photo", function (fs) {
+      if (!fs || !fs.length) { pickLog("native pick cancel"); try { if (!UPBUSY && !BULKUPBUSY) upBar(false); } catch (e1) { } return; }
+      handlePickedFiles(fs, kind);
+    });
+    return;
+  }
+  try { callNative("pickHint", "image", ""); } catch (e0) { }
+  $("fi").value = ""; $("fi").click();
+  pickLog("fi.click 完");
+}
+$("fi").addEventListener("change", async function (e) {
+  var fs = Array.prototype.slice.call(e.target.files || []);
+  pickLog("fi change n=" + fs.length + " kind=" + (PICKFOR || "single"));
+  if (!fs.length) return;
+  await handlePickedFiles(fs, PICKFOR || "single");
 });
 
 /* ---------- 最近照片（应用内多选：少走系统选择器，快） ---------- */
@@ -3554,6 +3605,7 @@ function closePh() {
   /* 配图中途关掉相册：跳过/配好的状态要马上反映到批量页和上传状态下拉 */
   if (BULKMODE) { try { flushHeavyPanels(); } catch (e) { } }
   savePipeState();
+  try { autoCheckLater(); } catch (e) { }
 }
 /* 顶部工具栏高度会随按钮换行变，吸顶卡贴着它下面，别被压住 */
 function pinBulkTop() {
@@ -5292,14 +5344,34 @@ async function uploadToPics(kind, fs) {
 function isMainKind(k) { return k === "main" || k === "mainraw"; }
 /* 上传进度浮条 + 失败重试 */
 var UPFAIL = { kind: "", list: [] };
+/* 进度药丸别压在底部按钮条（.bar：撤销/重做/加到已选…）上：量一下当前露出来的 .bar 有多高，把药丸抬到它上面 */
+function upBarPlace() {
+  var b = $("upBar"); if (!b) return;
+  var gap = 0;
+  try {
+    var bars = document.querySelectorAll(".bar");
+    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    for (var i = 0; i < bars.length; i++) {
+      var el = bars[i];
+      if (!el.getClientRects || !el.getClientRects().length) continue;
+      var r = el.getBoundingClientRect();
+      if (r.height < 4 || r.width < 4) continue;
+      if (r.top < vh - 1 && r.bottom >= vh - 2) { var h = Math.round(vh - r.top); if (h > gap) gap = h; }
+    }
+  } catch (e) { }
+  if (gap > 0) { b.style.bottom = (gap + 4) + "px"; b.style.paddingBottom = "0px"; }
+  else { b.style.bottom = "0px"; b.style.paddingBottom = ""; }
+}
+window.addEventListener("resize", function () { try { var b = $("upBar"); if (b && b.className.indexOf(" on") >= 0) upBarPlace(); } catch (e) { } });
 function upBar(show, text, fails, pct) {
   var b = $("upBar"); if (!b) return;
   var f = $("upFill");
   if (!show) { b.className = "upbar"; $("upT").textContent = ""; $("upBtn").style.display = "none"; if (f) f.style.width = "0%"; return; }
-  $("upT").textContent = text || "";
+  if ($("upT").textContent !== (text || "")) $("upT").textContent = text || "";
   var btn = $("upBtn");
   if (fails && fails > 0) { btn.style.display = ""; btn.textContent = "重试失败 " + fails + " 张"; }
   else btn.style.display = "none";
+  upBarPlace();
   if (pct === undefined || pct === null || pct < 0) { b.className = "upbar on ind"; if (f) f.style.width = ""; }
   else { b.className = "upbar on"; if (f) f.style.width = Math.max(0, Math.min(100, pct)) + "%"; }
 }
@@ -5651,6 +5723,13 @@ function pickFrame(pending) {
   if (!requireFeat("frame")) return;
   FRAME_PICK_PENDING = pending || null;
   pickLog("pickFrame");
+  if (typeof window.__iosNativePick === "function") {
+    window.__iosNativePick("photo1", function (fs) {
+      if (!fs || !fs.length) { FRAME_PICK_PENDING = null; pickLog("native pick cancel"); return; }
+      handleFrameFile(fs[0]);
+    });
+    return;
+  }
   try { callNative("pickHint", "image", ""); } catch (e0) { }
   var i = $("frameFi"); if (!i) return;
   i.value = ""; i.click();
@@ -5665,8 +5744,7 @@ function resetFrame() {
   FRAME = null; refreshFrameUI();
   toast(p === FRAME_DEFAULT_POI ? "已恢复默认边框" : "已清除本店专属边框（这个店要重新选一张才能套框）");
 }
-$("frameFi").addEventListener("change", async function (e) {
-  var f = (e.target.files || [])[0];
+async function handleFrameFile(f) {
   if (!f) { FRAME_PICK_PENDING = null; return; }
   try {
     var du = await readAsDataURL(f);
@@ -5699,6 +5777,9 @@ $("frameFi").addEventListener("change", async function (e) {
     FRAME_PICK_PENDING = null;
     toast(String(err.message || err));
   }
+}
+$("frameFi").addEventListener("change", async function (e) {
+  await handleFrameFile((e.target.files || [])[0]);
 });
 
 async function getFrame() {
@@ -6743,8 +6824,8 @@ function bootAfterAuth() {
   var isIn = (logged === "1" || logged === 1);
   setLogin(isIn);
   if (isIn) {
-    var fresh = CACHE_T && (Date.now() - CACHE_T < 60 * 60 * 1000);
-    if (!nCache || !fresh) loadProducts(false);
+    /* 有本地缓存就先秒开（哪怕过了 1 小时）：不再卡在「正在读商品库…」全量重拉，最新数据交给 autoCheck 后台静默补 */
+    if (!nCache) loadProducts(false);
     else { loadTags(); autoCheck(); }
   } else tab(1);
   renderStores();
@@ -6752,7 +6833,10 @@ function bootAfterAuth() {
   setTimeout(function () {
     try {
       var n = restorePipeState();
-      if (!n) return;
+      if (!n) {
+        try { var did = resumeDetail(); if (did) toast("回到上次看的商品详情"); } catch (eD) { }
+        return;
+      }
       if (window.__pipeWasOpen) {
         openPh("bulk");
         toast("上次的批量配图还在：接着配第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个（" + (BULKSIDE === "detail" ? "详情图" : "主图") + "）");

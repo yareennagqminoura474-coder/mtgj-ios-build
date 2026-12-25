@@ -113,25 +113,48 @@
     }
     return got;
   }
+  /* ---------- 原生选图桥（2.1.2）：不再靠 <input type=file> 弹 WebKit 系统面板 ----------
+     iPadOS 18.x 上 WKUIDelegate 的 runOpenPanelWith 没被系统调，点了没反应；
+     改成 JS 直接叫 App：Swift 弹自己的 PHPicker / UIDocumentPicker，选完写到 tmp，
+     页面用同源 /pick/<文件名> 读回来变成 File 对象交给原来的逻辑。 */
+  var NP = null, NPSEQ = 0;
+  window.__iosNativePick = function (kind, cb) {
+    var id = ++NPSEQ;
+    NP = { id: String(id), cb: cb, kind: kind };
+    try { window.__pickLogAdd && window.__pickLogAdd('nativePick ' + kind); } catch (e0) { }
+    post('pickImages', kind, String(id));
+  };
+  window.__iosPickResult = async function (id, kind, names) {
+    var cur = NP; if (!cur || String(cur.id) !== String(id)) return;
+    NP = null;
+    var files = [], bad = 0;
+    if (names && names.length) {
+      for (var i = 0; i < names.length; i++) {
+        try {
+          var r = await fetch('/pick/' + encodeURIComponent(names[i]), { cache: 'no-store' });
+          if (!r.ok) { bad++; continue; }
+          var b = await r.blob();
+          var nm = kind === 'zip' ? names[i] : ('ios_' + (i + 1) + '.jpg');
+          var ty = kind === 'zip' ? 'application/zip' : 'image/jpeg';
+          files.push(new File([b], nm, { type: ty }));
+        } catch (e) { bad++; }
+      }
+    }
+    try { window.__pickLogAdd && window.__pickLogAdd('nativePick got ' + files.length + (bad ? (' bad' + bad) : '')); } catch (e1) { }
+    try { cur.cb(files.length ? files : null); } catch (e2) { }
+  };
   function pickZipJS(tok) {
-    var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = '.zip,application/zip,application/x-zip-compressed'; inp.multiple = true;
-    inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
-    document.body.appendChild(inp);
     var done = false;
     function finish(ok, payload) {
       if (done) return; done = true;
       try { window.__zipPicked && window.__zipPicked(tok, ok, payload); } catch (e) { }
-      setTimeout(function () { try { inp.remove(); } catch (e) { } }, 200);
     }
-    inp.addEventListener('change', async function () {
-      var fs = Array.prototype.slice.call(inp.files || []);
-      if (!fs.length) { finish(0, ''); return; }
+    window.__iosNativePick('zip', async function (fs) {
+      if (!fs || !fs.length) { finish(0, ''); return; }
       var items = [], zips = [], errs = [];
       for (var i = 0; i < fs.length; i++) {
         if (items.length >= 400) break;
         try {
-          var before = items.length;
           await unzipOne(fs[i], i, 400 - items.length, items);
           zips.push(fs[i].name || ('压缩包' + (i + 1)));
         } catch (e) {
@@ -141,24 +164,13 @@
       var root = { zip: zips.length ? zips[0] : '', zips: zips, items: items, n: items.length, errs: errs };
       finish(1, JSON.stringify(root));
     });
-    window.addEventListener('focus', function onf() {
-      window.removeEventListener('focus', onf);
-      setTimeout(function () { if (!done) finish(0, ''); }, 900);
-    });
-    try { window.__pickLogAdd && window.__pickLogAdd('pickZipJS'); post('pickHint', 'zip', ''); } catch (e0) { }
-    inp.click();
   }
 
   /* ---------- 相册：iOS 用系统选择器替代应用内相册网格 ---------- */
   function iosBulkPick() {
     if (typeof BULKMODE === 'undefined' || !BULKMODE) { try { pickFor('single'); } catch (e) { } return; }
-    var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
-    document.body.appendChild(inp);
-    inp.addEventListener('change', function () {
-      var fs = Array.prototype.slice.call(inp.files || []);
-      try { inp.remove(); } catch (e) { }
-      if (!fs.length) return;
+    window.__iosNativePick('photo', function (fs) {
+      if (!fs || !fs.length) return;
       try {
         var spu = String(BULKQ[BULKQI]), side = BULKSIDE, det = side === 'detail', cap = bkCap();
         if (fs.length > cap) toast((det ? '详情图' : '主图') + '最多 ' + cap + ' 张，已取前 ' + cap + ' 张');
@@ -208,8 +220,6 @@
         renderBulkGroups(); renderBatchList(); bulkPickSummary();
       } catch (e) { toast('选图出错：' + String((e && e.message) || e)); }
     });
-    try { window.__pickLogAdd && window.__pickLogAdd('iosBulkPick'); post('pickHint', 'image', ''); } catch (e0) { }
-    inp.click();
   }
   function patchOpenPh() {
     if (typeof window.openPh === 'function' && !window.__IOS_PH) {
@@ -294,6 +304,7 @@
     eleEval: function (id, code) { post('eleEval', String(id), String(code)); },
     eleUp: function (id, url) { post('eleUp', String(id), String(url)); },
     pickHint: function (k) { post('pickHint', k || 'image', ''); return '1'; },
+    pickImages: function (kind, id) { post('pickImages', kind || 'photo', id == null ? '' : String(id)); return '1'; },
 
     /* ---------- 账号授权桥 ---------- */
     accState: function () { return window.__IOS_ACC || '{"ok":false,"valid":false,"loggedIn":false,"status":"nologin","message":"授权状态读取失败"}'; },
