@@ -543,7 +543,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             let id = (d["id"] as? String) ?? ""
             let ok = (d["ok"] as? String) ?? "0"
             let payload = (d["payload"] as? String) ?? ""
-            DispatchQueue.main.async { self.js1("window.__eleRes && window.__eleRes(\(jsStr(id)),\(jsStr(ok)),\(jsStr(payload)))") }
+            DispatchQueue.main.async { self.js1("window.__eleRes && window.__eleRes(\(self.jsStr(id)),\(self.jsStr(ok)),\(self.jsStr(payload)))") }
             return
         }
         if message.name == "mtgj2" {
