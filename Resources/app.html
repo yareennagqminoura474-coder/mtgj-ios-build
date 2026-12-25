@@ -1198,6 +1198,25 @@ var N = window.MTGJ || null;
 function callNative(fn, a, b) { try { return N && N[fn] ? N[fn](a, b) : ""; } catch (e) { return ""; } }
 function toast(m) { try { N && N.toast ? N.toast(String(m)) : console.log(m); } catch (e) { } }
 
+/* 出错就弹出来 + 记下来（设置页「一键自检」里能看到最近一次错误） */
+try {
+  window.addEventListener("error", function (ev) {
+    try {
+      var m = (ev && ev.message) || "脚本错误";
+      localStorage.setItem("mtgj_lasterr", m + " @" + ((ev && ev.lineno) || 0));
+      toast("出错：" + m);
+    } catch (e) { }
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    try {
+      var r = ev && ev.reason;
+      var m = String((r && r.message) || r || "未知错误");
+      localStorage.setItem("mtgj_lasterr", m);
+      toast("出错：" + m);
+    } catch (e) { }
+  });
+} catch (e) { }
+
 function api(fn, args) {
   return new Promise(function (res, rej) {
     if (!N) return rej(new Error("不在 App 里，没有接口"));
@@ -1993,8 +2012,28 @@ function runDiag() {
   callNative("diag", "", "");
   setTimeout(refreshStatus, 1200);
 }
+/* 主图上传自检（设置页「一键自检」的结果会接在最后） */
+function diagMainInfo() {
+  var L = [];
+  try {
+    var s = AUTH.state || accNativeState() || {};
+    L.push("【主图上传自检】");
+    L.push("授权：" + (s.valid ? "有效" : ("无效 " + (s.message || ""))) + " · 角色=" + (s.role || "-") + " · 功能=" + ((s.features || []).join(",") || "(管理员全开)"));
+    L.push("权限：main_upload=" + (canFeat("main_upload") ? "有" : "没有") + " detail_upload=" + (canFeat("detail_upload") ? "有" : "没有"));
+    L.push("当前商品=" + (CUR ? String(CUR.id) : "没有打开") + " · poi=" + (CFG.poi || "-"));
+    L.push("边框=" + (frameReady() ? "OK" : "没设") + " · UPBUSY=" + UPBUSY + "(" + (UPBUSY_T ? Math.round((Date.now() - UPBUSY_T) / 1000) + "秒" : "0") + ") · AUTHPAUSE=" + AUTHPAUSE + " · BULKUPBUSY=" + BULKUPBUSY);
+    var p0 = PH.length ? PH[PH.length - 1] : null, f0 = "";
+    if (p0) { try { f0 = phFullPath(p0); } catch (e0) { f0 = ""; } }
+    L.push("相册 PH=" + PH.length + " 张 · 已选=" + phOrderList().length + " · 最近一张原图：" + (f0 ? "能取到" : (p0 ? "取不到" : "相册空")));
+    L.push("元素：dMsg=" + (!!$("dMsg")) + " upBar=" + (!!$("upBar")) + " dMains=" + (!!$("dMains")) + " MTCompose=" + (typeof MTCompose));
+    L.push("最近错误：" + (localStorage.getItem("mtgj_lasterr") || "无"));
+  } catch (e) { L.push("自检出错：" + String(e && e.message || e)); }
+  return L.join("\n");
+}
 window.__diag = function (t) {
-  $("diagBox").value = t;
+  var add = "";
+  try { add = "\n" + diagMainInfo(); } catch (e) { }
+  $("diagBox").value = t + add;
   $("diagT").textContent = "自检完成，把这行复制发我即可";
 };
 function copyDiag() {
@@ -5179,18 +5218,18 @@ function retryFails() {
   UPFAIL = { kind: "", list: [] };
   upBar(false);
   uploadEntries(k, l, k === "main");}
-var UPBUSY = false;
+var UPBUSY = false, UPBUSY_T = 0;
 async function uploadEntries(kind, list, framed) {
   if (!CUR) return toast("先打开一个商品");
   if (!(isMainKind(kind) ? requireFeat("main_upload") : requireFeat("detail_upload"))) return;
-  if (UPBUSY) return toast("上一批还在传，等它传完再点");
+  if (UPBUSY && (Date.now() - UPBUSY_T) < 180000) return toast("上一批还在传，等它传完再点");
   if (!list.length) return toast("没选到图");
   if (framed && !frameReady()) {
     toast("这个店还没设边框：选一张，选完自动继续");
     pickFrame(function () { uploadEntries(kind, list, framed); });
     return;
   }
-  UPBUSY = true;
+  UPBUSY = true; UPBUSY_T = Date.now();
   UPFAIL = { kind: "", list: [] };
   var MAIN = isMainKind(kind);
   if (!MAIN) framed = false;   /* 详情图不需要套框：原比例直传（宽≥640、高≤960、单张≤2M、最多 20 张） */
@@ -5282,7 +5321,13 @@ async function uploadEntries(kind, list, framed) {
     /* 传完把主图/详情图区滚进视野，直接看到换上去的图 */
     try { $(MAIN ? "dMains" : "dDets").scrollIntoView({ block: "center" }); } catch (e3) { }
   } catch (e) { $("dMsg").textContent = "写入失败：" + String(e.message || e); upBar(true, "写入失败：" + String(e.message || e)); setTimeout(function () { upBar(false); }, 6000); }
-  } finally { UPBUSY = false; }
+  } catch (eU) {
+    var mU = String(eU && eU.message || eU);
+    try { $("dMsg").textContent = "上传出错：" + mU; } catch (eM) { }
+    upBar(true, "上传出错：" + mU);
+    setTimeout(function () { upBar(false); }, 8000);
+    toast("上传出错：" + mU);
+  } finally { UPBUSY = false; UPBUSY_T = 0; }
 }
 
 /* 原图直传用：只缩到合适尺寸，不套框 */
