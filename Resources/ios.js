@@ -116,7 +116,7 @@
   function pickZipJS(tok) {
     var inp = document.createElement('input');
     inp.type = 'file'; inp.accept = '.zip,application/zip,application/x-zip-compressed'; inp.multiple = true;
-    inp.style.display = 'none';
+    inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
     document.body.appendChild(inp);
     var done = false;
     function finish(ok, payload) {
@@ -152,7 +152,7 @@
   function iosBulkPick() {
     if (typeof BULKMODE === 'undefined' || !BULKMODE) { try { pickFor('single'); } catch (e) { } return; }
     var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.style.display = 'none';
+    inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';
     document.body.appendChild(inp);
     inp.addEventListener('change', function () {
       var fs = Array.prototype.slice.call(inp.files || []);

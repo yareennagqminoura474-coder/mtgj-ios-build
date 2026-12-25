@@ -69,6 +69,7 @@ input[type=text],input[type=search],select{width:100%;border:1px solid #e6e8ee;b
 .cfg select,.cfg input{border:1px solid #e6e8ee;border-radius:8px;padding:7px 9px;font-size:14px;background:#fff;max-width:66%;flex:1;text-align:right}
 .sheet{position:fixed;top:0;left:0;right:0;bottom:0;background:#f7f8fa;z-index:60;overflow:auto;overflow-x:hidden;display:none;-webkit-overflow-scrolling:touch}
 .sheet.on{display:block}
+.offfile{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden;border:0;padding:0}
 .sheet .top{position:sticky;top:0;background:#fff;padding:8px 12px;display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid #eef0f4;z-index:2}
 .sheet .top>*+*{margin-left:8px}
 .sheet .top .tt{flex:1 1 60%;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:6px}
@@ -834,8 +835,8 @@ body.split #phBulkT{font-size:14px}
   </div>
 </div>
 
-<input type="file" id="fi" accept="image/*" multiple hidden>
-<input type="file" id="frameFi" accept="image/*" hidden>
+<input type="file" id="fi" accept="image/*" multiple class="offfile" aria-hidden="true" tabindex="-1">
+<input type="file" id="frameFi" accept="image/*" class="offfile" aria-hidden="true" tabindex="-1">
 
 <!-- 上传进度浮条：相册关掉以后也能看见传到第几张、失败了能重试 -->
 <div class="upbar" id="upBar">
