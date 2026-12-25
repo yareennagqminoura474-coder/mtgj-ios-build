@@ -6,7 +6,7 @@ import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0.5 · 与安卓 5.81 对齐（主图上传出错弹原因 + 自检加主图检测）"
+    static let VER = "iOS 2.0.6 · 与安卓 5.82 对齐（重载界面 + 点不动自检；淘宝闪购窗口安卓端改为用到才加载）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -600,6 +600,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             }
         case "diag":
             runDiag()
+        case "reloadUi":
+            if localPort > 0, let u = URL(string: "http://127.0.0.1:\(localPort)/app.html") { wv1.load(URLRequest(url: u)) }
         case "saveCsv":
             saveCsv(name: a, text: b, share: true)
         case "saveCsvDownload":

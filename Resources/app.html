@@ -522,6 +522,7 @@ body.split #phBulkT{font-size:14px}
     <div class="row">
       <button class="btn" onclick="runDiag()" style="margin:0">一键自检</button>
       <button class="btn ghost" onclick="callNative('reconnect','','')" style="margin:0">重连后台</button>
+      <button class="btn ghost" onclick="reloadUi()" style="margin:0">重载界面</button>
     </div>
     <button class="btn ghost" onclick="copyDiag()">复制自检结果发我</button>
     <textarea id="diagBox" readonly placeholder="点「一键自检」后这里出结果"
@@ -1196,7 +1197,7 @@ var upSeq = 0, upCb = {};
 /* ---------- 原生桥 ---------- */
 var N = window.MTGJ || null;
 function callNative(fn, a, b) { try { return N && N[fn] ? N[fn](a, b) : ""; } catch (e) { return ""; } }
-function toast(m) { try { N && N.toast ? N.toast(String(m)) : console.log(m); } catch (e) { } }
+function toast(m) { try { window.__toastN = (window.__toastN || 0) + 1; window.__lastToast = String(m); } catch (eT) { } try { N && N.toast ? N.toast(String(m)) : console.log(m); } catch (e) { } }
 
 /* 出错就弹出来 + 记下来（设置页「一键自检」里能看到最近一次错误） */
 try {
@@ -1216,6 +1217,44 @@ try {
     } catch (e) { }
   });
 } catch (e) { }
+
+/* ---------- 点不动自检：记住最近 10 次点击；测一下顶栏按钮有没有被别的层挡住 ---------- */
+window.__tapLog = window.__tapLog || [];
+window.__hitInfo = window.__hitInfo || "";
+(function () {
+  function tapRec(kind, e) {
+    try {
+      var t = (e && e.target) || {};
+      var idz = t.id ? ("#" + t.id) : "";
+      var oc = (t.getAttribute && t.getAttribute("onclick")) || "";
+      var tx = String(t.innerText || t.textContent || t.value || "").replace(/\s+/g, " ").slice(0, 14);
+      var d = new Date();
+      var ss = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2);
+      window.__tapLog.push(ss + " " + kind + " " + (idz || t.tagName || "?") + (oc ? ("|" + oc.slice(0, 26)) : ("|" + tx)));
+      if (window.__tapLog.length > 10) window.__tapLog.shift();
+      try { localStorage.setItem("mtgj_taps", JSON.stringify(window.__tapLog)); } catch (e1) { }
+    } catch (e2) { }
+  }
+  document.addEventListener("touchstart", function (e) { tapRec("触", e); }, true);
+  document.addEventListener("click", function (e) { tapRec("点", e); }, true);
+})();
+function hitProbe() {
+  try {
+    var b = $("dSellBtn"), out = [];
+    if (!b) { window.__hitInfo = "没找到顶栏按钮"; return window.__hitInfo; }
+    var r = b.getBoundingClientRect();
+    if (!r.width || !r.height) { out.push("顶栏按钮不在屏上"); }
+    else {
+      var x = r.left + r.width / 2, y = r.top + r.height / 2;
+      var el = document.elementFromPoint(x, y);
+      if (el === b || (el && b.contains(el))) out.push("顶栏按钮在最上层 OK");
+      else out.push("顶栏按钮被 " + (el ? (el.tagName + (el.id ? ("#" + el.id) : "") + (el.className && typeof el.className === "string" ? ("." + el.className.split(" ").join(".")) : "")) : "null") + " 挡住");
+      out.push("点@" + Math.round(x) + "," + Math.round(y));
+    }
+    window.__hitInfo = out.join(" ");
+    return window.__hitInfo;
+  } catch (e) { window.__hitInfo = "测挡住出错：" + String(e && e.message || e); return window.__hitInfo; }
+}
 
 function api(fn, args) {
   return new Promise(function (res, rej) {
@@ -2026,6 +2065,7 @@ function diagMainInfo() {
     if (p0) { try { f0 = phFullPath(p0); } catch (e0) { f0 = ""; } }
     L.push("相册 PH=" + PH.length + " 张 · 已选=" + phOrderList().length + " · 最近一张原图：" + (f0 ? "能取到" : (p0 ? "取不到" : "相册空")));
     L.push("元素：dMsg=" + (!!$("dMsg")) + " upBar=" + (!!$("upBar")) + " dMains=" + (!!$("dMains")) + " MTCompose=" + (typeof MTCompose));
+    L.push("点不动自检：遮挡=" + (window.__hitInfo || "还没测") + " · 最近点击=" + ((window.__tapLog || []).slice(-6).join(" ｜ ") || "无") + " · 弹提示次数=" + (window.__toastN || 0) + " 最近提示=" + (window.__lastToast || "-"));
     L.push("最近错误：" + (localStorage.getItem("mtgj_lasterr") || "无"));
   } catch (e) { L.push("自检出错：" + String(e && e.message || e)); }
   return L.join("\n");
@@ -2033,7 +2073,9 @@ function diagMainInfo() {
 window.__diag = function (t) {
   var add = "";
   try { add = "\n" + diagMainInfo(); } catch (e) { }
-  $("diagBox").value = t + add;
+  var dx = "";
+  try { dx = callNative("diagExtra", "", ""); if (dx) dx = "\n" + dx; } catch (eD) { }
+  $("diagBox").value = t + add + dx;
   $("diagT").textContent = "自检完成，把这行复制发我即可";
 };
 function copyDiag() {
@@ -2041,6 +2083,12 @@ function copyDiag() {
   if (!t) return toast("先点「一键自检」");
   var s = callNative("copyText", t, "");
   toast(s ? "已复制，发我即可" : "复制失败，长按选择复制");
+}
+function reloadUi() {
+  var s = "";
+  try { s = callNative("reloadUi", "", ""); } catch (e) { }
+  toast(s ? "正在重载界面…" : "正在重新加载…");
+  if (!s) { try { location.reload(); } catch (e2) { } }
 }
 
 async function loadTags() {
@@ -2748,6 +2796,7 @@ async function openDetail(id) {
     setPicOv(id, PICS.mains);
     PICS.details = (d.picContent || "").split(",").filter(function (x) { return x; }).map(picHttps);
     renderPics();
+    try { setTimeout(hitProbe, 300); } catch (eH) { }
     if (PICS.mains.length > 8) {
       $("dMsg").textContent = "提醒：这个商品后台现在有 " + PICS.mains.length + " 张主图，超过 8 张上限。建议先删到 8 张以内，再上传 / 拖动排序（不然保存时只留前 8 张）。";
     }

@@ -273,6 +273,8 @@
     switchAcc: function () { post('switchAcc', '', ''); },
     reconnect: function () { post('reconnect', '', ''); },
     diag: function () { post('diag', '', ''); },
+    reloadUi: function () { post('reloadUi', '', ''); return '1'; },
+    diagExtra: function () { return window.__IOS_DIAG_EXTRA || ''; },
     api: function (id, fn, args) { post('api', JSON.stringify({ id: id, fn: fn, args: args || '[]' }), ''); },
     upload: function (id, b64, name) { post('upload', JSON.stringify({ id: id, b64: b64, name: name || 'a.jpg' }), ''); },
     framePath: function () { return 'frame.png'; },
