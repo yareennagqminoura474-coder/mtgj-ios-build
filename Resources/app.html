@@ -7493,26 +7493,34 @@ async function eleOne(p, ctx) {
   };
   var rules = ctx.rules;
   var barcode = String(rules.barcode_src === "upc" ? f.upc : (f.code || f.upc)).trim();
-  if (barcode && (ctx.existing[barcode] || ctx.seen[barcode])) return { st: "skip", msg: "淘闪已有相同条码 " + barcode + "，跳过", barcode: barcode };
+  if (barcode && (ctx.existing[barcode] || ctx.seen[barcode])) return { st: "skip", msg: "淘闪已有相同条码 " + barcode + "，跳过", barcode: barcode, upc: f.upc };
   var price = parseFloat(String(f.price == null ? "" : f.price).replace("￥", "").trim() || "0");
   if (isNaN(price)) price = 0;
   price = Math.round(price * 100) / 100;
-  if (!(price > 0)) return { st: "fail", msg: "美团这个商品没有价格" };
+  if (!(price > 0)) return { st: "fail", msg: "美团这个商品没有价格", upc: f.upc };
   var st = stateOf(p);
   var on = rules.shelf_rule === "on" ? true : (rules.shelf_rule === "off" ? false : st === 1);
   var qty;
   if (rules.stock_rule === "fix") qty = parseInt(rules.fix_stock || 9999, 10) || 9999;
   else { qty = parseInt(f.stock == null ? "0" : f.stock, 10); if (isNaN(qty) || qty < 0) qty = 0; }
   var mt = eleMatchCate(p, f, ctx.catIdx);
-  if (!mt.cateId) return { st: "fail", msg: "没匹配到淘宝闪购类目（美团分类：" + String(f.category || "").slice(0, 30) + "），可在「默认类目ID」填一个再搬" };
+  if (!mt.cateId) return { st: "fail", msg: "没匹配到淘宝闪购类目（美团分类：" + String(f.category || "").slice(0, 30) + "），可在「默认类目ID」填一个再搬", upc: f.upc };
   var mains = String(d.picture || "").split(","), m2 = [];
   for (var i = 0; i < mains.length; i++) { var u0 = mains[i].trim(); if (u0) m2.push(u0); }
   mains = m2.slice(0, 10);
   var dets = String(d.picContent || "").split(","), d2 = [];
   for (var j = 0; j < dets.length; j++) { var u1 = dets[j].trim(); if (u1) d2.push(u1); }
+  if (!d2.length && d.description) {
+    var dim = String(d.description).match(/<img[^>]+src=["']([^"']+)["']/gi) || [];
+    for (var jj = 0; jj < dim.length; jj++) { var ms = dim[jj].match(/src=["']([^"']+)["']/i); if (ms && ms[1]) d2.push(ms[1]); }
+  }
+  if (!d2.length && d.spPicContent) {
+    var sp = String(d.spPicContent).split(",");
+    for (var jk = 0; jk < sp.length; jk++) { if (sp[jk].trim()) d2.push(sp[jk].trim()); }
+  }
   dets = d2.slice(0, 30);
   if (!mains.length && p.picture) mains = [String(p.picture).split(",")[0].trim()];
-  if (!mains.length) return { st: "fail", msg: "这个商品没有主图" };
+  if (!mains.length) return { st: "fail", msg: "这个商品没有主图", upc: f.upc };
   var mainUrls = [];
   for (var a = 0; a < mains.length; a++) { var um = await eleMirror(mains[a]); if (um) mainUrls.push(um); }
   var detUrls = [];
@@ -7538,16 +7546,16 @@ async function eleOne(p, ctx) {
         dto.itemPropValues = props;
         var ptxt = [];
         for (var g = 0; g < props.length; g++) ptxt.push(props[g].propText + "=" + props[g].valueText);
-        eleLog("「" + title.slice(0, 18) + "」类目 " + mt.name + " 有 " + props.length + " 个必填属性，已自动填：" + ptxt.join("、"));
+        eleLog((f.upc || spu) + " 类目 " + mt.name + " 有 " + props.length + " 个必填属性，已自动填：" + ptxt.join("、"));
         r = await eleAddOnce(dto);
       }
     } catch (ee) { eleLog("自动填类目属性出错：" + String(ee && ee.message || ee).slice(0, 60)); }
   }
   if (r.ok) {
     if (barcode) ctx.seen[barcode] = 1;
-    return { st: "ok", msg: "已搬（类目：" + mt.name + "，价 " + price.toFixed(2) + "，库存 " + qty + "，" + (on ? "上架" : "下架") + "）" };
+    return { st: "ok", upc: f.upc, msg: "已搬（类目：" + mt.name + "，价 " + price.toFixed(2) + "，库存 " + qty + "，" + (on ? "上架" : "下架") + "）" };
   }
-  return { st: "fail", msg: "淘宝闪购没接受：" + String(r.msg || "").slice(0, 180), barcode: barcode };
+  return { st: "fail", msg: "淘宝闪购没接受：" + String(r.msg || "").slice(0, 180), barcode: barcode, upc: f.upc };
 }
 
 /* ---------- 搬运结果归类：把淘宝闪购原文翻译成看得懂的原因（同电脑端 _ele_classify） ---------- */
@@ -7693,7 +7701,7 @@ function eleRenderRes() {
   if (ft) ft.innerText = "失败 " + f.length + " 个（没搬成，照原因改好再重搬）";
   if (st) st.innerText = "跳过 " + s.length + " 个（淘闪已有相同条码，没重复搬）";
   var li = function (x, i, c) {
-    return '<div style="padding:4px 0;border-bottom:1px dashed #e7e2d6"><b>' + (i + 1) + ". " + eleH(x.name || x.id) + '</b><div style="color:' + c + '">原因：' + eleH(x.reason || "") + "</div></div>";
+    return '<div style="padding:4px 0;border-bottom:1px dashed #e7e2d6"><b>' + (i + 1) + ". " + eleH(x.upc || x.id) + '</b><div style="color:' + c + '">原因：' + eleH(x.reason || "") + "</div></div>";
   };
   if (fl) fl.innerHTML = f.length ? f.map(function (x, i) { return li(x, i, "#b42318"); }).join("") : '<div class="mt" style="margin:2px 0">没有失败的商品</div>';
   if (sl) sl.innerHTML = s.length ? s.map(function (x, i) { return li(x, i, "#8a5a00"); }).join("") : '<div class="mt" style="margin:2px 0">没有跳过的商品</div>';
@@ -7706,7 +7714,7 @@ function eleListText(kind) {
   var t = (kind === "skip" ? "【跳过 " : "【失败 ") + arr.length + " 个】\n";
   if (!arr.length) return t + "无";
   var out = [];
-  for (var i = 0; i < arr.length; i++) out.push((i + 1) + ". " + (arr[i].name || arr[i].id || "") + "\n   原因：" + (arr[i].reason || ""));
+  for (var i = 0; i < arr.length; i++) out.push((i + 1) + ". " + (arr[i].upc || arr[i].id || "") + "\n   原因：" + (arr[i].reason || ""));
   return t + out.join("\n");
 }
 function eleCopyList(kind) {
@@ -7757,16 +7765,19 @@ async function eleRunRows(rows, kind) {
     for (var i = 0; i < rows.length; i++) {
       if (ELEM.stop) { eleLog("已停止（做了 " + ELEM.done + " 个）"); break; }
       var p = rows[i], nm = String(nameOf(p) || p.id);
-      eleStat("正在" + label + " " + (i + 1) + "/" + rows.length + "：" + nm.slice(0, 20));
+      var upc = String(p.upcCode || "").trim() || String(p.id);
+      eleStat("正在" + label + " " + (i + 1) + "/" + rows.length + "：" + upc);
       var res;
       try { res = await eleOne(p, ctx); } catch (e) { res = { st: "fail", msg: String(e && e.message || e) }; }
+      if (res && res.upc) upc = String(res.upc).trim() || upc;
       var cc = eleClassify(res.st, res.msg, res.barcode || "");
       ELEM.done++;
-      var item = { id: String(p.id), name: nm, reason: cc.reason, raw: String(cc.raw || "").slice(0, 300) };
+      var item = { id: String(p.id), upc: upc, name: nm, reason: cc.reason, raw: String(cc.raw || "").slice(0, 300) };
       if (cc.st === "ok") ELEM.okN++;
       else if (cc.st === "skip") { ELEM.skipN++; curS.push(item); }
       else { ELEM.failN++; curF.push(item); }
-      eleLog("[" + ELEM.done + "/" + rows.length + "] " + (cc.st === "ok" ? "✓ " : cc.st === "skip" ? "— " : "✗ ") + nm.slice(0, 22) + " · " + String(cc.reason || ""));
+      if (cc.st === "ok") eleLog("[" + ELEM.done + "/" + rows.length + "] ✓ " + upc);
+      else eleLog("[" + ELEM.done + "/" + rows.length + "] " + (cc.st === "skip" ? "— " : "✗ ") + upc + " · " + String(cc.reason || ""));
       eleProg();
       eleRenderRes();
       await eleSleep(300);
@@ -7776,7 +7787,7 @@ async function eleRunRows(rows, kind) {
     else { ELEM.fails = curF; ELEM.skips = curS; }
     eleSaveLast();
     eleLog("结束：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
-    if (ELEM.fails.length) eleLog("失败清单：\n" + ELEM.fails.map(function (x, i) { return (i + 1) + ". " + x.name + "：" + x.reason; }).join("\n"));
+    if (ELEM.fails.length) eleLog("失败清单：\n" + ELEM.fails.map(function (x, i) { return (i + 1) + ". " + (x.upc || x.id) + "：" + x.reason; }).join("\n"));
     eleStat("结束：成功 " + ELEM.okN + " / 跳过 " + ELEM.skipN + " / 失败 " + ELEM.failN);
     toast(label + "完成：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
   } catch (e) {

@@ -6,7 +6,7 @@ import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0.8 · 与安卓 5.84 对齐（修详情页「设封面/删/保存」弹 UPC不可为空：保存时补传包装条码 packageUpc 字段）"
+    static let VER = "iOS 2.0.9 · 与安卓 5.85 对齐（搬运日志只显示 UPC+失败/跳过原因；商品详情图也一起搬到淘宝闪购）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
