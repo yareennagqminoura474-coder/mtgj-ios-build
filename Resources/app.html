@@ -616,9 +616,29 @@ body.split #phBulkT{font-size:14px}
       <div class="mt" id="eleStat" style="margin-top:4px;color:#a3193c;font-weight:600"></div>
       <div id="eleLog" style="margin-top:8px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;line-height:1.6;background:#0f172a;color:#dbeafe;border-radius:8px;padding:8px 10px;font-family:Consolas,monospace">（还没有开始）</div>
     </div>
+    <div class="card" id="eleResCard">
+      <h3>搬运结果 · 失败 / 跳过清单</h3>
+      <div class="mt" id="eleResT" style="margin-top:0">搬完这里会列出每个没搬成、被跳过的商品和原因。</div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn" id="eleRetryFailBtn" style="margin:0" onclick="eleGoRetry('fail')" disabled>只重搬失败的（0）</button>
+        <button class="btn ghost" id="eleRetrySkipBtn" style="margin:0" onclick="eleGoRetry('skip')" disabled>只重搬跳过的（0）</button>
+      </div>
+      <div style="margin-top:8px;border:1px solid #f6c9c9;background:#fff7f7;border-radius:8px;padding:6px 8px">
+        <div style="font-weight:600;color:#b42318" id="eleFailT">失败 0 个</div>
+        <div id="eleFailList" style="max-height:220px;overflow:auto;font-size:12px;line-height:1.7"></div>
+      </div>
+      <div style="margin-top:8px;border:1px solid #eadfbd;background:#fffdf5;border-radius:8px;padding:6px 8px">
+        <div style="font-weight:600;color:#8a5a00" id="eleSkipT">跳过 0 个</div>
+        <div id="eleSkipList" style="max-height:180px;overflow:auto;font-size:12px;line-height:1.7"></div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="mini" onclick="eleCopyList('fail')">复制失败清单</button>
+        <button class="mini" onclick="eleCopyList('skip')">复制跳过清单</button>
+      </div>
+      <div class="mt">失败 = 没搬成，照原因改好（比如把「淘闪条码取哪个」改成「一律用美团条码（UPC）」、补传资质）再点「只重搬失败的」；跳过 = 淘闪已有相同条码没重复搬，可在淘闪删掉旧品后点「只重搬跳过的」。</div>
+    </div>
   </div>
-</div>
-<div class="sheet" id="sheet">
+</div><div class="sheet" id="sheet">
   <div class="top">
     <button class="mini" onclick="closeSheet()">← 返回</button>
     <div class="tt" id="dTitle">商品</div>
@@ -6726,7 +6746,7 @@ var ELEM = {
   running: false, stop: false, seq: 0, cb: {},
   shop: null, rules: null, catIdx: null, propsCache: {},
   existing: {}, imgCache: {}, logLines: [],
-  done: 0, total: 0, okN: 0, skipN: 0, failN: 0, fails: []
+  done: 0, total: 0, okN: 0, skipN: 0, failN: 0, fails: [], skips: [], last: null
 };
 var ELE_HOME = "https://nr.ele.me/app/eleme-nr-bfe-newretail/common-next#/pc/storeCommodityManagementPc/";
 function eleLS(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -7363,7 +7383,7 @@ async function eleOne(p, ctx) {
   };
   var rules = ctx.rules;
   var barcode = String(rules.barcode_src === "upc" ? f.upc : (f.code || f.upc)).trim();
-  if (barcode && (ctx.existing[barcode] || ctx.seen[barcode])) return { st: "skip", msg: "淘闪已有相同条码 " + barcode + "，跳过" };
+  if (barcode && (ctx.existing[barcode] || ctx.seen[barcode])) return { st: "skip", msg: "淘闪已有相同条码 " + barcode + "，跳过", barcode: barcode };
   var price = parseFloat(String(f.price == null ? "" : f.price).replace("￥", "").trim() || "0");
   if (isNaN(price)) price = 0;
   price = Math.round(price * 100) / 100;
@@ -7417,7 +7437,32 @@ async function eleOne(p, ctx) {
     if (barcode) ctx.seen[barcode] = 1;
     return { st: "ok", msg: "已搬（类目：" + mt.name + "，价 " + price.toFixed(2) + "，库存 " + qty + "，" + (on ? "上架" : "下架") + "）" };
   }
-  return { st: "fail", msg: "淘宝闪购没接受：" + String(r.msg || "").slice(0, 180) };
+  return { st: "fail", msg: "淘宝闪购没接受：" + String(r.msg || "").slice(0, 180), barcode: barcode };
+}
+
+/* ---------- 搬运结果归类：把淘宝闪购原文翻译成看得懂的原因（同电脑端 _ele_classify） ---------- */
+function eleClassify(st, msg, barcode) {
+  var raw = String(msg == null ? "" : msg).trim();
+  if (st === "ok" || st === "skip") return { st: st, reason: raw, raw: raw };
+  var bc = String(barcode || "");
+  var m = raw.match(/渠道商品已存在[^-]*-\s*\[?\s*(\d+)/);
+  if (m) {
+    var iid = m[1];
+    if (bc && !/^\d+$/.test(bc)) return { st: "fail", reason: "条码撞了：淘闪里已有条码「" + bc + "」的商品（ID " + iid + "），没重复建。把「淘闪条码取哪个」改成「一律用美团条码（UPC）」，再点「只重搬失败的」", raw: raw };
+    return { st: "fail", reason: "淘闪里已有" + (bc ? "条码「" + bc + "」" : "相同条码") + "的商品（ID " + iid + "），没重复建；如果那是之前搬的旧品，到淘闪后台删掉它再点「只重搬失败的」", raw: raw };
+  }
+  if (raw.indexOf("医疗器械") >= 0 || raw.indexOf("证件") >= 0 || raw.indexOf("资质") >= 0 || raw.indexOf("补传") >= 0) {
+    var zm = raw.match(/[“"]([^”"]{2,24}?(?:许可证|备案凭证|凭证|证))[”"]/);
+    var zt = zm ? ("「" + zm[1] + "」") : "相关证件";
+    return { st: "fail", reason: "类目受限：淘宝闪购要求先在后台补传" + zt + "（淘闪后台 → 店铺资质/证照），审核通过后再点「只重搬失败的」", raw: raw };
+  }
+  if (raw.indexOf("标题内容") >= 0 && raw.indexOf("不允许") >= 0) return { st: "fail", reason: "标题违规：淘闪说商品标题里有不允许发布的词，先把美团标题改掉再点「只重搬失败的」", raw: raw };
+  if (raw.indexOf("跨境类目") >= 0) return { st: "fail", reason: "匹配到的是跨境类目，你的店没权限用；在「默认类目ID」填一个普通类目ID，再点「只重搬失败的」", raw: raw };
+  if (raw.indexOf("必填类目属性") >= 0 || raw.indexOf("类目属性") >= 0) return { st: "fail", reason: "这个类目有必填属性，自动填了还是没通过：" + raw.slice(0, 110), raw: raw };
+  if (/ABORT|接口异常|系统开小差|timeout/i.test(raw)) return { st: "fail", reason: "淘宝闪购接口超时/繁忙（已自动重试 3 次还是失败）", raw: raw };
+  if (/NO_PERMISSION|无权限|没有权限/i.test(raw)) return { st: "fail", reason: "淘宝闪购账号没权限做这个操作：" + raw.slice(0, 90), raw: raw };
+  if (raw.indexOf("异常：") === 0) return { st: "fail", reason: "程序内部出错：" + raw.slice(3, 120) + "（点「只重搬失败的」再试一次）", raw: raw };
+  return { st: "fail", reason: raw.slice(0, 170), raw: raw };
 }
 
 /* ---------- 范围筛选 / 规则存取 / 界面 ---------- */
@@ -7428,7 +7473,10 @@ function eleLoad() {
   for (var k in def) if (r[k] === undefined || r[k] === null) r[k] = def[k];
   ELEM.rules = r;
   try { var ph = localStorage.getItem("mtgj_ele_phone"); if (ph && $("elePhone") && !$("elePhone").value) $("elePhone").value = ph; } catch (e) { }
-  eleRenderRules(); eleRenderShop(); eleRenderLog(); eleProg();
+  var last = eleLS("mtgj_ele_last", null) || {};
+  ELEM.last = last;
+  ELEM.fails = last.fails || []; ELEM.skips = last.skips || [];
+  eleRenderRules(); eleRenderShop(); eleRenderLog(); eleProg(); eleRenderRes();
 }
 function eleSaveRules() {
   if (!ELEM.rules) ELEM.rules = {};
@@ -7516,6 +7564,123 @@ function elePlan() {
   return rows;
 }
 
+/* ---------- 失败 / 跳过清单 + 只重搬失败的 / 只重搬跳过的 ---------- */
+function eleSaveLast() {
+  ELEM.last = { t: Date.now(), fails: ELEM.fails || [], skips: ELEM.skips || [] };
+  eleLSave("mtgj_ele_last", ELEM.last);
+}
+function eleH(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function eleFmtTime(t) {
+  if (!t) return "";
+  var d = new Date(t || Date.now());
+  var z = function (n) { return ("0" + n).slice(-2); };
+  return (d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+}
+function eleRenderRes() {
+  var f = ELEM.fails || [], s = ELEM.skips || [];
+  var ft = $("eleFailT"), st = $("eleSkipT"), fl = $("eleFailList"), sl = $("eleSkipList");
+  var rt = $("eleResT"), bf = $("eleRetryFailBtn"), bs = $("eleRetrySkipBtn");
+  if (ft) ft.innerText = "失败 " + f.length + " 个（没搬成，照原因改好再重搬）";
+  if (st) st.innerText = "跳过 " + s.length + " 个（淘闪已有相同条码，没重复搬）";
+  var li = function (x, i, c) {
+    return '<div style="padding:4px 0;border-bottom:1px dashed #e7e2d6"><b>' + (i + 1) + ". " + eleH(x.name || x.id) + '</b><div style="color:' + c + '">原因：' + eleH(x.reason || "") + "</div></div>";
+  };
+  if (fl) fl.innerHTML = f.length ? f.map(function (x, i) { return li(x, i, "#b42318"); }).join("") : '<div class="mt" style="margin:2px 0">没有失败的商品</div>';
+  if (sl) sl.innerHTML = s.length ? s.map(function (x, i) { return li(x, i, "#8a5a00"); }).join("") : '<div class="mt" style="margin:2px 0">没有跳过的商品</div>';
+  if (bf) { bf.innerText = "只重搬失败的（" + f.length + "）"; bf.disabled = ELEM.running || !f.length; }
+  if (bs) { bs.innerText = "只重搬跳过的（" + s.length + "）"; bs.disabled = ELEM.running || !s.length; }
+  if (rt) rt.innerText = (ELEM.last && ELEM.last.t) ? ("上次结果 " + eleFmtTime(ELEM.last.t)) : "搬完这里会列出每个没搬成、被跳过的商品和原因。";
+}
+function eleListText(kind) {
+  var arr = kind === "skip" ? (ELEM.skips || []) : (ELEM.fails || []);
+  var t = (kind === "skip" ? "【跳过 " : "【失败 ") + arr.length + " 个】\n";
+  if (!arr.length) return t + "无";
+  var out = [];
+  for (var i = 0; i < arr.length; i++) out.push((i + 1) + ". " + (arr[i].name || arr[i].id || "") + "\n   原因：" + (arr[i].reason || ""));
+  return t + out.join("\n");
+}
+function eleCopyList(kind) {
+  var t = eleListText(kind); var ok = false;
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = t; ta.style.position = "fixed"; ta.style.left = "-9999px"; ta.style.top = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+  } catch (e) { ok = false; }
+  if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+    try { navigator.clipboard.writeText(t); ok = true; } catch (e) { }
+  }
+  toast(ok ? "已复制清单，可粘贴发给别人" : "复制失败，请长按清单手动复制");
+}
+function eleMergeList(oldA, newA) {
+  var out = [], idx = {}, i, k;
+  for (i = 0; i < (oldA || []).length; i++) { k = String(oldA[i].id); idx[k] = out.length; out.push(oldA[i]); }
+  for (i = 0; i < (newA || []).length; i++) {
+    k = String(newA[i].id);
+    if (idx[k] !== undefined) out[idx[k]] = newA[i]; else { idx[k] = out.length; out.push(newA[i]); }
+  }
+  return out;
+}
+async function eleRunRows(rows, kind) {
+  var r = ELEM.rules || {};
+  var label = kind === "fail" ? "重搬失败的" : (kind === "skip" ? "重搬跳过的" : "搬运");
+  ELEM.running = true; ELEM.stop = false;
+  ELEM.done = 0; ELEM.total = rows.length; ELEM.okN = 0; ELEM.skipN = 0; ELEM.failN = 0;
+  var prevF = ELEM.fails || [], prevS = ELEM.skips || [];
+  var curF = [], curS = [];
+  ELEM.fails = curF; ELEM.skips = curS;
+  ELEM.last = null;
+  eleLogClear();
+  eleLog("开始" + label + "：共 " + rows.length + " 个商品 → 淘宝闪购「" + (ELEM.shop.name || ELEM.shop.storeId) + "」");
+  eleProg(); eleRenderRes();
+  try {
+    if (r.dedupe === "1") {
+      eleStat("正在读淘宝闪购已有商品（查重）…");
+      ELEM.existing = await eleExisting();
+      eleLog("淘闪已有条码 " + Object.keys(ELEM.existing).length + " 个（相同的条码会跳过）");
+    } else ELEM.existing = {};
+    eleStat("正在读淘宝闪购类目树…");
+    var catIdx = await eleLoadCats();
+    eleLog("淘宝闪购类目 " + catIdx.length + " 个（叶子）");
+    var ctx = { rules: r, seller: ELEM.shop.sellerId, store: ELEM.shop.storeId, existing: ELEM.existing, seen: {}, catIdx: catIdx };
+    for (var i = 0; i < rows.length; i++) {
+      if (ELEM.stop) { eleLog("已停止（做了 " + ELEM.done + " 个）"); break; }
+      var p = rows[i], nm = String(nameOf(p) || p.id);
+      eleStat("正在" + label + " " + (i + 1) + "/" + rows.length + "：" + nm.slice(0, 20));
+      var res;
+      try { res = await eleOne(p, ctx); } catch (e) { res = { st: "fail", msg: String(e && e.message || e) }; }
+      var cc = eleClassify(res.st, res.msg, res.barcode || "");
+      ELEM.done++;
+      var item = { id: String(p.id), name: nm, reason: cc.reason, raw: String(cc.raw || "").slice(0, 300) };
+      if (cc.st === "ok") ELEM.okN++;
+      else if (cc.st === "skip") { ELEM.skipN++; curS.push(item); }
+      else { ELEM.failN++; curF.push(item); }
+      eleLog("[" + ELEM.done + "/" + rows.length + "] " + (cc.st === "ok" ? "✓ " : cc.st === "skip" ? "— " : "✗ ") + nm.slice(0, 22) + " · " + String(cc.reason || ""));
+      eleProg();
+      eleRenderRes();
+      await eleSleep(300);
+    }
+    if (kind === "fail") { ELEM.fails = curF; ELEM.skips = eleMergeList(prevS, curS); }
+    else if (kind === "skip") { ELEM.skips = curS; ELEM.fails = eleMergeList(prevF, curF); }
+    else { ELEM.fails = curF; ELEM.skips = curS; }
+    eleSaveLast();
+    eleLog("结束：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
+    if (ELEM.fails.length) eleLog("失败清单：\n" + ELEM.fails.map(function (x, i) { return (i + 1) + ". " + x.name + "：" + x.reason; }).join("\n"));
+    eleStat("结束：成功 " + ELEM.okN + " / 跳过 " + ELEM.skipN + " / 失败 " + ELEM.failN);
+    toast(label + "完成：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
+  } catch (e) {
+    var em = String(e && e.message || e);
+    eleLog("出错：" + em); eleStat("出错：" + em); toast("搬运出错：" + em.slice(0, 40));
+    if (kind === "fail") { ELEM.fails = eleMergeList(prevF, curF); ELEM.skips = eleMergeList(prevS, curS); }
+    else if (kind === "skip") { ELEM.fails = eleMergeList(prevF, curF); ELEM.skips = eleMergeList(prevS, curS); }
+    else { ELEM.fails = curF; ELEM.skips = curS; }
+    eleSaveLast();
+  }
+  ELEM.running = false;
+  eleProg(); eleRenderRes();
+}
+
 async function eleGo() {
   if (ELEM.running) return toast("正在搬，别急，等它跑完或点停止");
   if (!N || !N.eleEval) { toast("这个版本不支持搬运店铺，请更新 App"); return; }
@@ -7530,47 +7695,24 @@ async function eleGo() {
   var r = ELEM.rules;
   var limit = parseInt(r.limit || "0", 10) || 0;
   if (limit > 0) rows = rows.slice(0, limit);
-  ELEM.running = true; ELEM.stop = false;
-  ELEM.done = 0; ELEM.total = rows.length; ELEM.okN = 0; ELEM.skipN = 0; ELEM.failN = 0; ELEM.fails = [];
-  eleLogClear();
-  eleLog("开始搬运：共 " + rows.length + " 个商品 → 淘宝闪购「" + (ELEM.shop.name || ELEM.shop.storeId) + "」");
-  eleProg();
-  try {
-    if (r.dedupe === "1") {
-      eleStat("正在读淘宝闪购已有商品（查重）…");
-      ELEM.existing = await eleExisting();
-      eleLog("淘闪已有条码 " + Object.keys(ELEM.existing).length + " 个（相同的条码会跳过）");
-    } else ELEM.existing = {};
-    eleStat("正在读淘宝闪购类目树…");
-    var catIdx = await eleLoadCats();
-    eleLog("淘宝闪购类目 " + catIdx.length + " 个（叶子）");
-    var ctx = { rules: r, seller: ELEM.shop.sellerId, store: ELEM.shop.storeId, existing: ELEM.existing, seen: {}, catIdx: catIdx };
-    for (var i = 0; i < rows.length; i++) {
-      if (ELEM.stop) { eleLog("已停止（搬了 " + ELEM.done + " 个）"); break; }
-      var p = rows[i], nm = String(nameOf(p) || p.id);
-      eleStat("正在搬 " + (i + 1) + "/" + rows.length + "：" + nm.slice(0, 20));
-      var res;
-      try { res = await eleOne(p, ctx); } catch (e) { res = { st: "fail", msg: String(e && e.message || e) }; }
-      ELEM.done++;
-      if (res.st === "ok") ELEM.okN++;
-      else if (res.st === "skip") ELEM.skipN++;
-      else { ELEM.failN++; ELEM.fails.push(nm.slice(0, 24) + "：" + String(res.msg || "").slice(0, 80)); }
-      eleLog("[" + ELEM.done + "/" + rows.length + "] " + (res.st === "ok" ? "✓ " : res.st === "skip" ? "— " : "✗ ") + nm.slice(0, 22) + " · " + String(res.msg || ""));
-      eleProg();
-      await eleSleep(300);
-    }
-    eleLog("结束：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
-    if (ELEM.fails.length) eleLog("失败清单：\n" + ELEM.fails.join("\n"));
-    eleStat("结束：成功 " + ELEM.okN + " / 跳过 " + ELEM.skipN + " / 失败 " + ELEM.failN);
-    toast("搬完了：成功 " + ELEM.okN + "，跳过 " + ELEM.skipN + "，失败 " + ELEM.failN);
-  } catch (e) {
-    var em = String(e && e.message || e);
-    eleLog("出错：" + em);
-    eleStat("出错：" + em);
-    toast("搬运出错：" + em.slice(0, 40));
-  }
-  ELEM.running = false;
-  eleProg();
+  return eleRunRows(rows, "all");
+}
+
+async function eleGoRetry(kind) {
+  if (ELEM.running) return toast("正在搬，别急，等它跑完或点停止");
+  if (!N || !N.eleEval) { toast("这个版本不支持搬运店铺，请更新 App"); return; }
+  if (!PROD.length) return toast("还没有美团商品：先回「商品」页刷新 / 拉取商品");
+  eleSaveRules();
+  var src = kind === "skip" ? (ELEM.skips || []) : (ELEM.fails || []);
+  if (!src.length) return toast(kind === "skip" ? "没有跳过的商品要重搬" : "没有失败的商品要重搬");
+  var byId = {};
+  for (var i = 0; i < PROD.length; i++) byId[String(PROD[i].id)] = PROD[i];
+  var rows = [], miss = 0;
+  for (var j = 0; j < src.length; j++) { var p = byId[String(src[j].id)]; if (p) rows.push(p); else miss++; }
+  if (!rows.length) return toast("要重搬的商品在美团商品库里找不到了，先在「商品」页刷新商品库");
+  if (!ELEM.shop || !ELEM.shop.sellerId) { var okc = await eleCheck(); if (!okc) return; }
+  if (miss) eleLog("有 " + miss + " 个商品在美团商品库里找不到（可能被删了），已忽略");
+  return eleRunRows(rows, kind);
 }
 try { eleLoad(); } catch (e) { }
 </script>

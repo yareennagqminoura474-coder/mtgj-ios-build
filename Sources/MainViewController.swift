@@ -6,7 +6,7 @@ import Photos
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
 
-    static let VER = "iOS 2.0.3 · 与安卓 5.79 功能对齐（新增：搬运店铺 美团 → 淘宝闪购）"
+    static let VER = "iOS 2.0.4 · 与安卓 5.80 功能对齐（搬运结果清单：失败/跳过原因 + 只重搬失败/跳过）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
