@@ -145,6 +145,7 @@
       window.removeEventListener('focus', onf);
       setTimeout(function () { if (!done) finish(0, ''); }, 900);
     });
+    try { window.__pickLogAdd && window.__pickLogAdd('pickZipJS'); post('pickHint', 'zip', ''); } catch (e0) { }
     inp.click();
   }
 
@@ -207,6 +208,7 @@
         renderBulkGroups(); renderBatchList(); bulkPickSummary();
       } catch (e) { toast('选图出错：' + String((e && e.message) || e)); }
     });
+    try { window.__pickLogAdd && window.__pickLogAdd('iosBulkPick'); post('pickHint', 'image', ''); } catch (e0) { }
     inp.click();
   }
   function patchOpenPh() {

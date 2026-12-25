@@ -95,12 +95,17 @@ input[type=text],input[type=search],select{width:100%;border:1px solid #e6e8ee;b
 .viewer .vbar .idx{flex:1;text-align:center}
 .viewer .vbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:13px}
 .viewer .vtip{position:absolute;left:0;right:0;bottom:16px;text-align:center;color:#c9cdd6;font-size:11px;z-index:2}
-/* 上传进度浮条（详情页关掉相册也能看见） */
-.upbar{position:fixed;right:10px;left:auto;top:calc(64px + env(safe-area-inset-top));transform:none;width:auto;max-width:56%;background:#2b3140;color:#fff;border-radius:10px;padding:6px 8px;
-  display:none;align-items:center;gap:6px;z-index:18;font-size:11px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+/* 上传进度条：贴屏幕最底部的 4px 细条 + 小药丸文字（不挡内容、不挡点击；z-index 78 盖在详情页 z60 上面） */
+.upbar{position:fixed;left:0;right:0;bottom:0;top:auto;transform:none;width:auto;max-width:none;background:transparent;border-radius:0;padding:0 0 env(safe-area-inset-bottom,0px);display:none;flex-direction:column;align-items:center;z-index:78;font-size:11px;box-shadow:none;pointer-events:none}
 .upbar.on{display:flex}
-.upbar .tt{flex:1;margin-right:8px;line-height:18px}
-.upbar button{background:#ff4f86;color:#fff;border:0;border-radius:8px;padding:6px 10px;font-size:12px;flex:0 0 auto}
+.upbar .utt{display:flex;align-items:center;max-width:94%;background:rgba(43,49,64,.86);color:#fff;border-radius:999px;padding:3px 4px 3px 12px;margin-bottom:5px;line-height:16px}
+.upbar .tt{flex:0 1 auto;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+.upbar button{pointer-events:auto;background:#ff4f86;color:#fff;border:0;border-radius:999px;padding:4px 10px;font-size:12px;flex:0 0 auto;margin-left:6px}
+.upbar .ux{background:transparent;color:#c8ccd6;padding:4px 8px}
+.upbar .utrack{width:100%;height:4px;background:rgba(43,49,64,.12);overflow:hidden}
+.upbar .utrack i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8fb4,#ff4f86);transition:width .2s ease}
+.upbar.ind .utrack i{width:32%;animation:upind 1.05s linear infinite}
+@keyframes upind{0%{transform:translateX(-120%)}100%{transform:translateX(420%)}}
 /* 这台手机是 Chrome 83 内核，flex 的 gap 不支持，用 margin 兜底 */
 .hd>*+*{margin-left:8px}
 .row>*+*{margin-left:8px}
@@ -838,11 +843,14 @@ body.split #phBulkT{font-size:14px}
 <input type="file" id="fi" accept="image/*" multiple class="offfile" aria-hidden="true" tabindex="-1">
 <input type="file" id="frameFi" accept="image/*" class="offfile" aria-hidden="true" tabindex="-1">
 
-<!-- 上传进度浮条：相册关掉以后也能看见传到第几张、失败了能重试 -->
+<!-- 上传进度条：贴屏幕最底部的 4px 细条 + 小药丸文字，不挡内容；传完自动消失，失败了能重试 -->
 <div class="upbar" id="upBar">
-  <div class="tt" id="upT"></div>
-  <button id="upBtn" onclick="retryFails()" style="display:none">重试失败</button>
-  <button onclick="upBar(false)" style="background:transparent;color:#c8ccd6;padding:6px 2px 6px 8px">×</button>
+  <div class="utt">
+    <div class="tt" id="upT"></div>
+    <button id="upBtn" onclick="retryFails()" style="display:none">重试失败</button>
+    <button class="ux" onclick="upBar(false)">×</button>
+  </div>
+  <div class="utrack"><i id="upFill"></i></div>
 </div>
 
 <script src="core.js"></script>
@@ -2069,6 +2077,7 @@ function diagMainInfo() {
     L.push("元素：dMsg=" + (!!$("dMsg")) + " upBar=" + (!!$("upBar")) + " dMains=" + (!!$("dMains")) + " MTCompose=" + (typeof MTCompose));
     L.push("点不动自检：遮挡=" + (window.__hitInfo || "还没测") + " · 最近点击=" + ((window.__tapLog || []).slice(-6).join(" ｜ ") || "无") + " · 弹提示次数=" + (window.__toastN || 0) + " 最近提示=" + (window.__lastToast || "-"));
     L.push("最近错误：" + (localStorage.getItem("mtgj_lasterr") || "无"));
+    L.push("选图日志：" + ((window.__pickLog || []).join(" ｜ ") || "无"));
   } catch (e) { L.push("自检出错：" + String(e && e.message || e)); }
   return L.join("\n");
 }
@@ -3153,10 +3162,30 @@ async function delDet(i) {
   } catch (e) { toast(String(e.message || e)); }
 }
 
+/* ---------- 选图日志（设置页「一键自检」里能看到最近 8 条）+ iOS 原生读照片进度 ---------- */
+window.__pickLog = window.__pickLog || [];
+function pickLog(s) { try { window.__pickLog.push(String(s)); if (window.__pickLog.length > 8) window.__pickLog.shift(); } catch (e) { } }
+window.__pickLogAdd = function (s) { pickLog(s); };
+window.__iosPickProg = function (k, n) {
+  try {
+    if (k < 0) { pickLog("pick cancel"); if (!UPBUSY && !BULKUPBUSY) upBar(false); return; }
+    if (!n) return;
+    pickLog("pick " + k + "/" + n);
+    if (k >= n) { if (!UPBUSY && !BULKUPBUSY) upBar(true, "照片读好了，马上开始上传…", 0, 100); return; }
+    upBar(true, "正在读取照片 " + k + "/" + n + "…", 0, Math.round(k * 100 / n));
+  } catch (e) { }
+};
 /* ---------- 选图（统一入口） ---------- */
-function pickFor(kind) { PICKFOR = kind; $("fi").value = ""; $("fi").click(); }
+function pickFor(kind) {
+  PICKFOR = kind;
+  pickLog("pickFor " + kind);
+  try { callNative("pickHint", "image", ""); } catch (e0) { }
+  $("fi").value = ""; $("fi").click();
+  pickLog("fi.click 完");
+}
 $("fi").addEventListener("change", async function (e) {
   var fs = Array.prototype.slice.call(e.target.files || []);
+  pickLog("fi change n=" + fs.length + " kind=" + (PICKFOR || "single"));
   if (!fs.length) return;
   var kind = PICKFOR || "single";
   if (kind === "main" || kind === "mainraw" || kind === "detail") return await uploadToPics(kind, fs);
@@ -4541,7 +4570,7 @@ async function bulkUploadOne(spu, use, framed, nm) {
       }
       if (!u) throw new Error("第 " + (i + 1) + " 张没传上去");
       urls[i] = u; done++;
-      upBar(true, (framed ? "套框上传 " : "直传 ") + nm + " " + done + "/" + use.length);
+      upBar(true, (framed ? "套框上传 " : "直传 ") + nm + " " + done + "/" + use.length, 0, Math.round(done * 100 / use.length));
     }
   }
   await Promise.all([worker(), worker()]);
@@ -4558,7 +4587,7 @@ async function bulkUploadOne(spu, use, framed, nm) {
   var arc = archiveMains(spu, arr, urls, b64s, use.map(function (o) { return o.id; }), use.map(function (o) { return o.path || ""; }));
   if (BULKMODE && String(BULKQ[BULKQI]) === String(spu)) refreshBulkHead();
   var finalN = arr ? arr.length : okUrls.length;
-  upBar(true, "已上传 " + nm + " " + okUrls.length + " 张，最终主图 " + finalN + " 张" + (arc.n ? "，原图存 " + arc.n + " 张" : ""));
+  upBar(true, "已上传 " + nm + " " + okUrls.length + " 张，最终主图 " + finalN + " 张" + (arc.n ? "，原图存 " + arc.n + " 张" : ""), 0, 100);
   return { ok: okUrls.length, final: finalN, arc: arc.n, code: arc.code, arcIds: arc.ids };
 }
 /* 单个商品：详情图（不套框 → 原比例直传 → addDetail 按顺序追加到详情图末尾，最多 20 张） */
@@ -4584,7 +4613,7 @@ async function bulkUploadDetailOne(spu, use, framed, nm) {
       }
       if (!u) throw new Error("第 " + (i + 1) + " 张没传上去");
       urls[i] = u; done++;
-      upBar(true, "详情图直传 " + nm + " " + done + "/" + use.length);
+      upBar(true, "详情图直传 " + nm + " " + done + "/" + use.length, 0, Math.round(done * 100 / use.length));
     }
   }
   await Promise.all([worker(), worker()]);
@@ -4600,7 +4629,7 @@ async function bulkUploadDetailOne(spu, use, framed, nm) {
   /* 详情图也备份：按这张图在详情图列表里的位置存 XD<位次>-<UPC>.jpg（无框原图/UPC 文件夹，跟主图 ZS 放一起） */
   var arc = archiveDetails(spu, arr || [], urls, b64s, use.map(function (o) { return o.id; }), use.map(function (o) { return o.path || ""; }));
   if (BULKMODE && String(BULKQ[BULKQI]) === String(spu)) refreshBulkHead();
-  upBar(true, "已上传 " + nm + " 详情图 " + okUrls.length + " 张，现在详情图 " + finalN + " 张" + (arc.n ? "，已备份 " + arc.n + " 张" : ""));
+  upBar(true, "已上传 " + nm + " 详情图 " + okUrls.length + " 张，现在详情图 " + finalN + " 张" + (arc.n ? "，已备份 " + arc.n + " 张" : ""), 0, 100);
   return { ok: okUrls.length, final: finalN, cut: cut, arc: arc.n, code: arc.code, arcIds: arc.ids };
 }
 function bulkSecHead(txt, n, color) {
@@ -5263,14 +5292,16 @@ async function uploadToPics(kind, fs) {
 function isMainKind(k) { return k === "main" || k === "mainraw"; }
 /* 上传进度浮条 + 失败重试 */
 var UPFAIL = { kind: "", list: [] };
-function upBar(show, text, fails) {
+function upBar(show, text, fails, pct) {
   var b = $("upBar"); if (!b) return;
-  if (!show) { b.className = "upbar"; $("upT").textContent = ""; $("upBtn").style.display = "none"; return; }
-  b.className = "upbar on";
+  var f = $("upFill");
+  if (!show) { b.className = "upbar"; $("upT").textContent = ""; $("upBtn").style.display = "none"; if (f) f.style.width = "0%"; return; }
   $("upT").textContent = text || "";
   var btn = $("upBtn");
   if (fails && fails > 0) { btn.style.display = ""; btn.textContent = "重试失败 " + fails + " 张"; }
   else btn.style.display = "none";
+  if (pct === undefined || pct === null || pct < 0) { b.className = "upbar on ind"; if (f) f.style.width = ""; }
+  else { b.className = "upbar on"; if (f) f.style.width = Math.max(0, Math.min(100, pct)) + "%"; }
 }
 function retryFails() {
   if (!UPFAIL.list.length) return;
@@ -5307,7 +5338,7 @@ async function uploadEntries(kind, list, framed) {
   }
   var head = framed ? "套框并上传 " : "上传 ";
   $("dMsg").textContent = (framed ? "正在套框上传 " : "正在压缩上传 ") + list.length + " 张，别退出…";
-  upBar(true, head + "0/" + list.length + "…");
+  upBar(true, head + "0/" + list.length + "…", 0, 0);
   var urls = new Array(list.length);
   var b64s = new Array(list.length);   /* 主图留无框原图、详情图留直传图，传完按 UPC 存档（详情图存 XD 开头） */
   var failed = [];
@@ -5333,14 +5364,14 @@ async function uploadEntries(kind, list, framed) {
       }
       done++;
       $("dMsg").textContent = head + done + "/" + list.length + "…";
-      upBar(true, head + done + "/" + list.length + "…");
+      upBar(true, head + done + "/" + list.length + "…", 0, Math.round(done * 100 / list.length));
     }
   }
   await Promise.all([worker(), worker(), worker()]);
   var ok = urls.filter(function (u) { return !!u; });
   if (!ok.length) {
     $("dMsg").textContent = "上传失败：" + firstErr;
-    upBar(true, "上传失败：" + firstErr);
+    upBar(true, "上传失败：" + firstErr, 0, 100);
     setTimeout(function () { upBar(false); }, 6000);
     return toast("上传失败：" + firstErr);
   }
@@ -5348,7 +5379,7 @@ async function uploadEntries(kind, list, framed) {
   if (MAIN && ok.length !== list.length) {
     UPFAIL = { kind: kind, list: list.slice() };
     $("dMsg").textContent = "有 " + (list.length - ok.length) + " 张没传上去，已停止写入（原主图未改），点上方「重试失败」";
-    upBar(true, "有 " + (list.length - ok.length) + " 张没传上去，未写入；点重试", list.length - ok.length);
+    upBar(true, "有 " + (list.length - ok.length) + " 张没传上去，未写入；点重试", list.length - ok.length, Math.round(ok.length * 100 / list.length));
     return;
   }
   try {
@@ -5372,19 +5403,19 @@ async function uploadEntries(kind, list, framed) {
       (arc.n ? (MAIN ? ("；原图已存 " + arc.n + " 张 → 无框原图/" + arc.code + "/") : ("；详情图已备份 " + arc.n + " 张 → 无框详情图/" + arc.code + "/")) : "");
     if (fails) {
       UPFAIL = { kind: kind, list: failed };
-      upBar(true, "已加 " + ok.length + " 张，失败 " + fails + " 张", fails);
+      upBar(true, "已加 " + ok.length + " 张，失败 " + fails + " 张", fails, 100);
     } else {
-      upBar(true, "已加 " + ok.length + " 张");
+      upBar(true, "已加 " + ok.length + " 张", 0, 100);
       setTimeout(function () { upBar(false); }, 2600);
     }
     toast("已加 " + ok.length + " 张" + (fails ? "，失败 " + fails + " 张" : "") + (arc.n ? (MAIN ? "，原图存了 " : "，详情图备份 ") + arc.n + " 张" : ""));
     /* 传完把主图/详情图区滚进视野，直接看到换上去的图 */
     try { $(MAIN ? "dMains" : "dDets").scrollIntoView({ block: "center" }); } catch (e3) { }
-  } catch (e) { $("dMsg").textContent = "写入失败：" + String(e.message || e); upBar(true, "写入失败：" + String(e.message || e)); setTimeout(function () { upBar(false); }, 6000); }
+  } catch (e) { $("dMsg").textContent = "写入失败：" + String(e.message || e); upBar(true, "写入失败：" + String(e.message || e), 0, 100); setTimeout(function () { upBar(false); }, 6000); }
   } catch (eU) {
     var mU = String(eU && eU.message || eU);
     try { $("dMsg").textContent = "上传出错：" + mU; } catch (eM) { }
-    upBar(true, "上传出错：" + mU);
+    upBar(true, "上传出错：" + mU, 0, 100);
     setTimeout(function () { upBar(false); }, 8000);
     toast("上传出错：" + mU);
   } finally { UPBUSY = false; UPBUSY_T = 0; }
@@ -5619,6 +5650,8 @@ function refreshFrameUI() {
 function pickFrame(pending) {
   if (!requireFeat("frame")) return;
   FRAME_PICK_PENDING = pending || null;
+  pickLog("pickFrame");
+  try { callNative("pickHint", "image", ""); } catch (e0) { }
   var i = $("frameFi"); if (!i) return;
   i.value = ""; i.click();
 }

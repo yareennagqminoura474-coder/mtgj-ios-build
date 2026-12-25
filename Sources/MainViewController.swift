@@ -3,10 +3,12 @@ import WebKit
 import Security
 import CryptoKit
 import Photos
+import PhotosUI
+import UniformTypeIdentifiers
 
-class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.1.0 · 与安卓 5.86 对齐（详情页点不动修复：补齐 alert/confirm/prompt 系统弹窗；选图入口改为离屏渲染，iPad 能弹出相册）"
+    static let VER = "iOS 2.1.1 · 与安卓 5.87 对齐（详情页选照片改为 App 自绘相册选择器：选完立刻关、逐张读 JPEG，不再卡在系统面板里；上传进度条改到底部 4px 细条 + 小药丸文字，不挡视线）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -45,6 +47,15 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     var loginBar: UIView!
     var loginTitle: UILabel!
     var toastLabel: UILabel?
+    // ---- iOS 18.4+ 自绘选图（替代系统 WKFileUploadPanel：在「照片图库」里选完会卡住/丢图）----
+    var pickCompletion: (([URL]?) -> Void)?
+    var pickKindHint = "image"
+    var pickPhotoItems: [NSItemProvider] = []
+    var pickDoneURLs: [URL] = []
+    var pickTotal = 0
+    var pickFailCount = 0
+    var pickSeq = 0
+    var pickTempDir: URL?
 
     var apiReady = false
     var probeOk = false
@@ -564,6 +575,11 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         guard let d = message.body as? [String: Any], let fn = d["fn"] as? String else { return }
         let a = (d["a"] as? String) ?? ""
         let b = (d["b"] as? String) ?? ""
+        if fn == "pickHint" {
+            /* 同步记下这次要选图片还是 zip：紧接着 runOpenPanelWith 就进来了，走 async 会来不及 */
+            pickKindHint = a.isEmpty ? "image" : a
+            return
+        }
         DispatchQueue.main.async { self.handleJS(fn: fn, a: a, b: b) }
     }
 
@@ -810,6 +826,155 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         let host = topPresenter()
         if host is UIAlertController { completionHandler(nil); return }
         host.present(ac, animated: true, completion: nil)
+    }
+
+    // MARK: - 自绘选图（iOS 18.4+）
+    // 系统 WKFileUploadPanel 在 iPad 上从「照片图库」选完会卡在加载圈、页面收不到 change（WebKit bug 325067）。
+    // 这里换成 App 自己的 PHPickerViewController：选完立刻关，逐张读成 JPEG 存临时目录，再把 URL 回给 <input type=file>。
+    // iOS < 18.4 没有这个 delegate 方法，自动退回系统默认面板。
+
+    @available(iOS 18.4, *)
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard webView === wv1 else { completionHandler(nil); return }
+        let kind = pickKindHint
+        pickKindHint = "image"
+        let multi = parameters.allowsMultipleSelection ? 1 : 0
+        js1("window.__pickLogAdd && window.__pickLogAdd('openPanel kind=\(kind) multi=\(multi)');")
+        if pickCompletion != nil {
+            js1("window.__pickLogAdd && window.__pickLogAdd('openPanel busy 上一次还没完');")
+            completionHandler(nil)
+            return
+        }
+        if kind == "zip" { presentPickZip(multi: multi == 1, done: completionHandler) }
+        else { presentPickPhotos(multi: multi == 1, done: completionHandler) }
+    }
+
+    @available(iOS 18.4, *)
+    private func presentPickPhotos(multi: Bool, done: @escaping ([URL]?) -> Void) {
+        pickCompletion = done
+        pickPhotoItems = []
+        pickDoneURLs = []
+        pickFailCount = 0
+        pickTotal = 0
+        cleanOldPickFiles()
+        var cfg = PHPickerConfiguration()
+        cfg.filter = .images
+        cfg.selectionLimit = multi ? 0 : 1
+        cfg.preferredAssetRepresentationMode = .compatible
+        let pk = PHPickerViewController(configuration: cfg)
+        pk.delegate = self
+        topPresenter().present(pk, animated: true, completion: nil)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true) { [weak self] in
+            guard let self = self else { return }
+            let providers = results.map { $0.itemProvider }
+            if providers.isEmpty {
+                self.js1("window.__pickLogAdd && window.__pickLogAdd('picker.cancel');")
+                self.finishPick(nil)
+                return
+            }
+            self.js1("window.__pickLogAdd && window.__pickLogAdd('picker.picked n=\(providers.count)');")
+            self.pickPhotoItems = providers
+            self.pickTotal = providers.count
+            self.js1("window.__iosPickProg && window.__iosPickProg(0, \(providers.count));")
+            self.loadNextPhotoItem()
+        }
+    }
+
+    private func loadNextPhotoItem() {
+        if pickPhotoItems.isEmpty {
+            let n = pickDoneURLs.count
+            let bad = pickFailCount
+            js1("window.__pickLogAdd && window.__pickLogAdd('picker.done ok=\(n) bad=\(bad)');")
+            js1("window.__iosPickProg && window.__iosPickProg(\(n), \(n));")
+            if n == 0 && bad > 0 { toast("照片没读出来（\(bad) 张失败），再选一次试试") }
+            finishPick(pickDoneURLs.isEmpty ? nil : pickDoneURLs)
+            return
+        }
+        let provider = pickPhotoItems.removeFirst()
+        let idx = pickDoneURLs.count + pickFailCount
+        js1("window.__iosPickProg && window.__iosPickProg(\(idx), \(pickTotal));")
+        guard provider.canLoadObject(ofClass: UIImage.self) else {
+            pickFailCount += 1
+            js1("window.__pickLogAdd && window.__pickLogAdd('picker.read \(idx + 1)/\(pickTotal) 读不了');")
+            loadNextPhotoItem()
+            return
+        }
+        provider.loadObject(ofClass: UIImage.self) { [weak self] obj, _ in
+            var data: Data? = nil
+            if let img = obj as? UIImage { data = img.jpegData(compressionQuality: 0.9) }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                var ok = false
+                if let d = data {
+                    let url = self.pickTempDirURL().appendingPathComponent("pick_\(Int(Date().timeIntervalSince1970 * 1000))_\(self.pickSeq).jpg")
+                    self.pickSeq += 1
+                    if (try? d.write(to: url)) != nil { self.pickDoneURLs.append(url); ok = true }
+                }
+                if !ok { self.pickFailCount += 1 }
+                self.js1("window.__pickLogAdd && window.__pickLogAdd('picker.read \(idx + 1)/\(self.pickTotal) ok=\(ok ? 1 : 0)');")
+                self.loadNextPhotoItem()
+            }
+        }
+    }
+
+    private func pickTempDirURL() -> URL {
+        if let d = pickTempDir { return d }
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("iosPick", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        pickTempDir = d
+        return d
+    }
+
+    private func cleanOldPickFiles() {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("iosPick", isDirectory: true)
+        guard let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let cutoff = Date().addingTimeInterval(-6 * 3600)
+        for f in files {
+            let d = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            if d < cutoff { try? fm.removeItem(at: f) }
+        }
+    }
+
+    private func presentPickZip(multi: Bool, done: @escaping ([URL]?) -> Void) {
+        pickCompletion = done
+        let dp = UIDocumentPickerViewController(forOpeningContentTypes: [.zip], asCopy: true)
+        dp.allowsMultipleSelection = multi
+        dp.delegate = self
+        topPresenter().present(dp, animated: true, completion: nil)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        js1("window.__pickLogAdd && window.__pickLogAdd('docPicker.picked n=\(urls.count)');")
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("iosPickZip", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var out: [URL] = []
+        for (i, u) in urls.enumerated() {
+            let dst = dir.appendingPathComponent("z_\(Int(Date().timeIntervalSince1970 * 1000))_\(i)_\(u.lastPathComponent)")
+            if (try? fm.copyItem(at: u, to: dst)) != nil { out.append(dst) } else { out.append(u) }
+        }
+        finishPick(out.isEmpty ? nil : out)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        js1("window.__pickLogAdd && window.__pickLogAdd('docPicker.cancel');")
+        finishPick(nil)
+    }
+
+    private func finishPick(_ urls: [URL]?) {
+        let done = pickCompletion
+        pickCompletion = nil
+        pickPhotoItems = []
+        pickDoneURLs = []
+        pickFailCount = 0
+        pickTotal = 0
+        if urls == nil { js1("window.__iosPickProg && window.__iosPickProg(-1, 0);") }
+        if let d = done { d(urls) } else { js1("window.__pickLogAdd && window.__pickLogAdd('finishPick 没有等待中的回调');") }
     }
 
     func pushState() {
