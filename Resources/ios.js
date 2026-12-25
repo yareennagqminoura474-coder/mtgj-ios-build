@@ -293,6 +293,7 @@
     eleState: function (a, b) { return window.__IOS_ELE || '{}'; },
     eleEval: function (id, code) { post('eleEval', String(id), String(code)); },
     eleUp: function (id, url) { post('eleUp', String(id), String(url)); },
+    pickHint: function (k) { post('pickHint', k || 'image', ''); return '1'; },
 
     /* ---------- 账号授权桥 ---------- */
     accState: function () { return window.__IOS_ACC || '{"ok":false,"valid":false,"loggedIn":false,"status":"nologin","message":"授权状态读取失败"}'; },
