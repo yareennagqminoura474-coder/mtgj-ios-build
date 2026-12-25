@@ -3,10 +3,12 @@ import WebKit
 import Security
 import CryptoKit
 import Photos
+import PhotosUI
+import UniformTypeIdentifiers
 
-class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
+class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.0.9 · 与安卓 5.85 对齐（搬运日志只显示 UPC+失败/跳过原因；商品详情图也一起搬到淘宝闪购）"
+    static let VER = "iOS 2.1.0 · 与安卓 5.86 对齐（详情页补齐原生确认框和系统选图：删图 / 设封面 / 加主图 / 上传都生效）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -45,6 +47,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     var loginBar: UIView!
     var loginTitle: UILabel!
     var toastLabel: UILabel?
+    /// 网页 <input type=file> 弹出来的系统选图/选文件面板，选完把结果交回给它
+    var panelCompletion: (([URL]?) -> Void)?
 
     var apiReady = false
     var probeOk = false
@@ -120,6 +124,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         wv1 = WKWebView(frame: view.bounds, configuration: c1)
         wv1.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         wv1.backgroundColor = UIColor(white: 0.97, alpha: 1)
+        wv1.uiDelegate = self
         view.addSubview(wv1)
 
         let c2 = WKWebViewConfiguration()
@@ -761,6 +766,159 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             """
             s.wv2.evaluateJavaScript(js, completionHandler: nil)
         }
+    }
+
+    // MARK: - WKUIDelegate
+    // WKWebView 默认不弹 JS 的 alert/confirm/prompt（confirm 直接当 false、prompt 当 null），
+    // <input type=file> 点了也不会有任何反应 —— 详情页「删 / 设封面 / 加主图 / 上传」全靠这里接住。
+
+    private func topPresenter() -> UIViewController {
+        var vc: UIViewController = self
+        while let p = vc.presentedViewController, !p.isBeingDismissed { vc = p }
+        return vc
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let ac = UIAlertController(title: "美团商品管家", message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "知道了", style: .default) { _ in completionHandler() })
+        let host = topPresenter()
+        if host is UIAlertController { completionHandler(); return }
+        host.present(ac, animated: true, completion: nil)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let ac = UIAlertController(title: "请确认", message: message, preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completionHandler(false) })
+        ac.addAction(UIAlertAction(title: "确定", style: .default) { _ in completionHandler(true) })
+        let host = topPresenter()
+        if host is UIAlertController { completionHandler(false); return }
+        host.present(ac, animated: true, completion: nil)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        let ac = UIAlertController(title: "请输入", message: prompt, preferredStyle: .alert)
+        ac.addTextField { tf in
+            tf.text = defaultText ?? ""
+            tf.autocapitalizationType = .none
+            tf.autocorrectionType = .no
+            tf.clearButtonMode = .whileEditing
+        }
+        ac.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in completionHandler(nil) })
+        ac.addAction(UIAlertAction(title: "确定", style: .default) { [weak ac] _ in
+            completionHandler(ac?.textFields?.first?.text ?? "")
+        })
+        let host = topPresenter()
+        if host is UIAlertController { completionHandler(nil); return }
+        host.present(ac, animated: true, completion: nil)
+    }
+
+    /// 网页里的 <input type=file>：accept 是图片 → 系统相册多选（PHPicker）；其它（压缩包）→ 「文件」选择器
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        if let old = panelCompletion { panelCompletion = nil; old(nil) }
+        panelCompletion = completionHandler
+        let types = (parameters.allowedFileTypes ?? []).map { $0.lowercased() }
+        let isImage: Bool = {
+            if types.isEmpty { return false }
+            return types.allSatisfy { t in
+                if t.hasPrefix("image/") { return true }
+                let e = t.hasPrefix(".") ? String(t.dropFirst()) : t
+                return ["jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif"].contains(e)
+            }
+        }()
+        let host = topPresenter()
+        if host is UIAlertController || host is PHPickerViewController || host is UIDocumentPickerViewController {
+            panelCompletion = nil
+            completionHandler(nil)
+            return
+        }
+        if isImage {
+            var cfg = PHPickerConfiguration(photoLibrary: .shared())
+            cfg.filter = .images
+            cfg.selectionLimit = parameters.allowsMultipleSelection ? 0 : 1
+            cfg.preferredAssetRepresentationMode = .compatible
+            let picker = PHPickerViewController(configuration: cfg)
+            picker.delegate = self
+            host.present(picker, animated: true, completion: nil)
+        } else {
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
+            picker.delegate = self
+            picker.allowsMultipleSelection = parameters.allowsMultipleSelection
+            host.present(picker, animated: true, completion: nil)
+        }
+    }
+
+    // 系统相册选完：把每张图拷成临时文件，再把文件 URL 交回给网页的 <input type=file>
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true, completion: nil)
+        guard let cb = panelCompletion else { return }
+        panelCompletion = nil
+        if results.isEmpty { cb(nil); return }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("mtgjpick", isDirectory: true)
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        // 顺手清掉一天前的旧选图临时文件
+        if let olds = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey], options: [.skipsHiddenFiles]) {
+            for o in olds {
+                let d = (try? o.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? nil
+                if let d = d, Date().timeIntervalSince(d) > 86400 { try? fm.removeItem(at: o) }
+            }
+        }
+        let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var slots = [URL?](repeating: nil, count: results.count)
+        let lock = NSLock()
+        let group = DispatchGroup()
+        let ids = [UTType.jpeg.identifier, UTType.image.identifier]
+        func loadOne(_ prov: NSItemProvider, _ index: Int) {
+            group.enter()
+            func attempt(_ k: Int) {
+                if k >= ids.count { group.leave(); return }
+                let tid = ids[k]
+                guard prov.hasItemConformingToTypeIdentifier(tid) else { attempt(k + 1); return }
+                prov.loadFileRepresentation(forTypeIdentifier: tid) { url, _ in
+                    var made: URL? = nil
+                    if let url = url {
+                        let ext = (tid == UTType.jpeg.identifier) ? "jpg" : (url.pathExtension.isEmpty ? "jpg" : url.pathExtension.lowercased())
+                        let dst = dir.appendingPathComponent("img_" + String(format: "%02d", index + 1) + "." + ext)
+                        do {
+                            try? fm.removeItem(at: dst)
+                            try fm.copyItem(at: url, to: dst)
+                            made = dst
+                        } catch { made = nil }
+                    }
+                    if let m = made {
+                        lock.lock(); slots[index] = m; lock.unlock()
+                        group.leave()
+                    } else {
+                        attempt(k + 1)
+                    }
+                }
+            }
+            attempt(0)
+        }
+        for (i, r) in results.enumerated() { loadOne(r.itemProvider, i) }
+        group.notify(queue: .main) {
+            let urls = slots.compactMap { $0 }
+            cb(urls.isEmpty ? nil : urls)
+        }
+    }
+
+    // 「文件」选择器（压缩包）：选完直接交回 URL（asCopy 已经拷到 App 临时目录）
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let cb = panelCompletion else { return }
+        panelCompletion = nil
+        cb(urls.isEmpty ? nil : urls)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        guard let cb = panelCompletion else { return }
+        panelCompletion = nil
+        cb(nil)
     }
 
     func pushState() {
