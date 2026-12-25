@@ -81,8 +81,9 @@ input[type=text],input[type=search],select{width:100%;border:1px solid #e6e8ee;b
 .pics .p img{width:100%;height:118px;border-radius:9px;object-fit:cover;background:#f0f2f6;border:2px solid transparent;pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .pics .p.drag img{box-shadow:0 8px 20px rgba(0,0,0,.28);border-color:#ff9fbe}
 .pics .p.first img{border-color:#ff4f86}
-.pics .p .b{display:flex;margin-top:3px}
-.pics .p .b button{flex:1;font-size:10px;padding:2px 0;border:1px solid #e6e8ee;border-radius:6px;background:#fff;color:#5b6472;line-height:16px}
+.pics .p .b{display:flex;margin-top:4px}
+.pics .p .b button{flex:1;font-size:13px;padding:10px 0;border:1px solid #dfe3ea;border-radius:7px;background:#fff;color:#3a4250;line-height:18px;font-weight:600;touch-action:manipulation}
+.pics .p .b button:active{background:#ffe9f1;border-color:#ff9fbe;color:#c9396a}
 .pics .empty{color:#9aa0aa;font-size:12px;padding:8px 2px}
 /* 点图放大看 */
 .viewer{position:fixed;left:0;right:0;top:0;bottom:0;background:#000;z-index:95;display:none;overflow:hidden}
@@ -698,7 +699,7 @@ body.split #phBulkT{font-size:14px}
       <button class="btn ghost" onclick="pickFor('main')">系统选择器（套框）</button>
       <button class="btn ghost" onclick="pickFor('mainraw')">系统选择器（不套框）</button>
       <button class="btn ghost" onclick="libToMain()">用商品库存图替换主图（不套框）</button>
-      <div class="mt">点「设封面」把这张挪到第一张；「删」只从主图里去掉。
+      <div class="mt">点照片下面的「设封面」把这张挪到第一张；「删」只从主图里去掉。点照片本身＝放大看。
         调顺序：直接按住照片左右拖，松手自动保存（不用长按、不用手柄）。
         加图两个按钮：要套框点「套框」，这个店不套框就点「不套框」，总共最多 8 张。</div>
     </div>
@@ -2807,10 +2808,11 @@ async function openDetail(id) {
 }
 function closeSheet() { $("sheet").className = "sheet"; }
 
+function coverTip() { toast("这张已经是封面 —— 想换封面，点别的照片下面的「设封面」"); }
 function renderPics() {
   var m = PICS.mains.map(function (u, i) {
     return '<div class="p' + (i === 0 ? " first" : "") + '" data-i="' + i + '"><img src="' + esc(u) + '" onclick="vOpen(\'main\',' + i + ')">' +
-      '<div class="b">' + (i === 0 ? '<button style="border:0;background:#fff">封面</button>' :
+      '<div class="b">' + (i === 0 ? '<button onclick="coverTip()" style="border:0;background:#fff5f9;color:#c9396a">封面</button>' :
         '<button onclick="setCover(' + i + ')">设封面</button>') +
       '<button onclick="delMain(' + i + ')">删</button></div></div>';
   }).join("") || '<div class="empty">还没有主图</div>';
@@ -2964,7 +2966,7 @@ function movePicNode(kind, from, to) {
     if (kind === "main") ns[j].classList.toggle("first", j === 0);
     var b = ns[j].querySelector(".b");
     if (!b) continue;
-    if (kind === "main") b.innerHTML = (j === 0 ? '<button style="border:0;background:#fff">封面</button>' : '<button onclick="setCover(' + j + ')">设封面</button>') + '<button onclick="delMain(' + j + ')">删</button>';
+    if (kind === "main") b.innerHTML = (j === 0 ? '<button onclick="coverTip()" style="border:0;background:#fff5f9;color:#c9396a">封面</button>' : '<button onclick="setCover(' + j + ')">设封面</button>') + '<button onclick="delMain(' + j + ')">删</button>';
     else b.innerHTML = '<button onclick="delDet(' + j + ')">删</button>';
   }
 }
@@ -2973,8 +2975,9 @@ function picTouchStart(e) {
   var box = e.currentTarget, t = e.touches[0];
   var el = picHit(t.clientX, t.clientY, box);
   if (!el) return;
-  /* 按在「设封面/删」小按钮上：不参与拖动，也不当点图放大 */
+  /* 按在图片下面那条按钮带（封面/设封面/删，以及按钮之间的缝）上：一律不参与拖动、不弹大图 */
   var tn = e.target;
+  try { if (tn && tn.closest && tn.closest(".b")) { DRAG.cur = -1; DRAG.st = 0; DRAG.pending = false; return; } } catch (eB) { }
   if (tn && tn.tagName === "BUTTON") { DRAG.cur = -1; DRAG.st = 0; DRAG.pending = false; return; }
   DRAG.kind = box.id === "dMains" ? "main" : "detail";
   DRAG.sx = t.clientX; DRAG.sy = t.clientY; DRAG.lx = t.clientX;
@@ -3021,12 +3024,19 @@ function picTouchMove(e) {
   clearTimeout(DRAG.saveT);
   DRAG.saveT = setTimeout(function () { picTouchEnd(); }, 900);
 }
-function picTouchEnd() {
+function picTouchEnd(ev) {
   clearTimeout(DRAG.timer); clearTimeout(DRAG.saveT);
   DRAG.pending = false;
   var dn = document.querySelectorAll(".pics .p.drag");
   for (var i = 0; i < dn.length; i++) dn[i].classList.remove("drag");
   var tapped = (!DRAG.on && !DRAG.moved && DRAG.cur >= 0 && DRAG.st && (Date.now() - DRAG.st) < 420);
+  /* 手指抬起时落在按钮带（.b）上：不算点图放大（点到缝里只当没点中按钮，别弹大图） */
+  try {
+    if (tapped && ev && ev.changedTouches && ev.changedTouches.length) {
+      var et = document.elementFromPoint(ev.changedTouches[0].clientX, ev.changedTouches[0].clientY);
+      if (et && et.closest && et.closest(".b")) tapped = false;
+    }
+  } catch (eTE) { }
   var kd = DRAG.kind, kc = DRAG.cur;
   if (!DRAG.on) { DRAG.cur = -1; if (tapped) vOpen(kd, kc); return; }
   DRAG.on = false;
@@ -6736,6 +6746,12 @@ function bootAfterAuth() {
       box.addEventListener("touchmove", picTouchMove, false);
       box.addEventListener("touchend", picTouchEnd, false);
       box.addEventListener("touchcancel", picTouchEnd, false);
+      box.addEventListener("click", function (ev) {
+        try {
+          var tg = ev.target;
+          if (tg && tg.closest && tg.closest(".b") && !tg.closest("button")) toast("没点中按钮：请点「设封面」或「删」");
+        } catch (eC) { }
+      }, false);
       box.addEventListener("contextmenu", function (ev) { ev.preventDefault(); return false; }, false);
     });
     g.addEventListener("contextmenu", function (ev) { ev.preventDefault(); return false; }, false);
