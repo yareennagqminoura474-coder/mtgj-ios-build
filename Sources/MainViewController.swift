@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.0 · 新增拼多多一键存图：商品页里浮一个按钮，一键把主图+详情图全存相册（自动读剪贴板链接、自动往下翻采集）""
+    static let VER = "iOS 2.2.0 · 新增拼多多一键存图：商品页里浮一个按钮，一键把主图+详情图全存相册（自动读剪贴板链接、自动往下翻采集）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
