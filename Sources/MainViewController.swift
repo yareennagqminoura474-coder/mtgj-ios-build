@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.4 · 新增「批量只上传主图 / 批量只上传详情图」两个按钮：一个个商品只选/只传那一侧，传完直接跳下一个，另一侧不动（和安卓 5.93 对齐）"
+    static let VER = "iOS 2.2.5 · 只传主图提速（照片 100 张一档加载、相册开着不重画列表、上传错开 0.9 秒）+ 批量/单品相册「标为已上传」按钮 + 进度条挪到顶部、跳拼多多时上传不停（和安卓 5.94 对齐）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

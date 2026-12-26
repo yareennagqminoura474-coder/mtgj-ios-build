@@ -95,16 +95,16 @@ input[type=text],input[type=search],select{width:100%;border:1px solid #e6e8ee;b
 .viewer .vbar .idx{flex:1;text-align:center}
 .viewer .vbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:13px}
 .viewer .vtip{position:absolute;left:0;right:0;bottom:16px;text-align:center;color:#c9cdd6;font-size:11px;z-index:2}
-/* 上传进度条：贴屏幕最底部的 4px 细条 + 小药丸文字（不挡内容、不挡点击；z-index 78 盖在详情页 z60 上面） */
-.upbar{position:fixed;left:0;right:0;bottom:0;top:auto;transform:none;width:auto;max-width:none;background:transparent;border-radius:0;padding:0 0 env(safe-area-inset-bottom,0px);display:none;flex-direction:column;align-items:center;z-index:78;font-size:11px;box-shadow:none;pointer-events:none}
+/* 上传进度条：贴屏幕顶部的 4px 细条 + 小药丸文字（在屏幕上方，不挡下面按钮；z-index 78 盖在详情页 z60 上面） */
+.upbar{position:fixed;left:0;right:0;top:0;bottom:auto;transform:none;width:auto;max-width:none;background:transparent;border-radius:0;padding:env(safe-area-inset-top,0px) 0 0;display:none;flex-direction:column;align-items:center;z-index:78;font-size:11px;box-shadow:none;pointer-events:none}
 .upbar.on{display:flex}
-.upbar .utt{display:flex;align-items:center;max-width:94%;background:rgba(43,49,64,.86);color:#fff;border-radius:999px;padding:3px 4px 3px 12px;margin-bottom:5px;line-height:16px}
-.upbar .tt{flex:0 1 auto;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
-.upbar button{pointer-events:auto;background:#ff4f86;color:#fff;border:0;border-radius:999px;padding:4px 10px;font-size:12px;flex:0 0 auto;margin-left:6px}
-.upbar .ux{background:transparent;color:#c8ccd6;padding:4px 8px}
 .upbar .utrack{width:100%;height:4px;background:rgba(43,49,64,.12);overflow:hidden}
 .upbar .utrack i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8fb4,#ff4f86)}
 .upbar.ind .utrack i{width:100%;opacity:.45}
+.upbar .utt{display:flex;align-items:center;max-width:94%;background:rgba(43,49,64,.86);color:#fff;border-radius:999px;padding:3px 4px 3px 12px;margin:5px 0 0;line-height:16px}
+.upbar .tt{flex:0 1 auto;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+.upbar button{pointer-events:auto;background:#ff4f86;color:#fff;border:0;border-radius:999px;padding:4px 10px;font-size:12px;flex:0 0 auto;margin-left:6px}
+.upbar .ux{background:transparent;color:#c8ccd6;padding:4px 8px}
 /* 这台手机是 Chrome 83 内核，flex 的 gap 不支持，用 margin 兜底 */
 .hd>*+*{margin-left:8px}
 .row>*+*{margin-left:8px}
@@ -827,6 +827,7 @@ body.split #phBulkT{font-size:14px}
       <button class="mini" id="phSideBtn" onclick="bulkSkipSide()" style="color:#a3193c;font-weight:700">不传主图，选详情图</button>
       <button class="mini" id="phSkipBtn" onclick="bulkSkip()">跳过整个商品</button>
       <button class="mini" id="phBackSideBtn" onclick="bulkBackSide()" style="display:none">回选主图</button>
+      <button class="mini" id="phMarkBulkBtn" onclick="bulkMarkCurUp()" style="color:#0e8a4f;font-weight:700">主图：标为已上传</button>
       <button class="mini" onclick="bulkPrev()">回上一个</button>
       <button class="mini" onclick="phClear()">取消选图</button>
     </div>
@@ -834,8 +835,9 @@ body.split #phBulkT{font-size:14px}
   <div style="padding:10px 12px 130px">
     <div class="mt" id="phTip" style="margin:0 0 8px">正在读相册…</div>
     <div style="margin:0 0 8px"><button class="mini" onclick="phReload()">刷新相册</button>
+      <button class="mini" id="phMarkBtn" onclick="phMarkCurUp()" style="display:none;margin-left:6px;color:#0e8a4f;font-weight:700">主图：标为已上传</button>
       <button class="mini" id="phSplitBtn" onclick="toggleSplitJump()" style="margin-left:6px">分屏识图：开</button>
-      <button class="mini" id="phMoreBtn" onclick="phMore()" style="margin-left:6px">加载更早 +300</button>
+      <button class="mini" id="phMoreBtn" onclick="phMore()" style="margin-left:6px">加载更早 +100</button>
       <button class="mini" onclick="phClear()" style="margin-left:6px">清空已选</button></div>
     <div class="pgrid" id="phGrid"></div>
   </div>
@@ -849,14 +851,14 @@ body.split #phBulkT{font-size:14px}
 <input type="file" id="fi" accept="image/*" multiple class="offfile" aria-hidden="true" tabindex="-1">
 <input type="file" id="frameFi" accept="image/*" class="offfile" aria-hidden="true" tabindex="-1">
 
-<!-- 上传进度条：贴屏幕最底部的 4px 细条 + 小药丸文字，不挡内容；传完自动消失，失败了能重试 -->
+<!-- 上传进度条：贴屏幕顶部的 4px 细条 + 小药丸文字（放在上方，不挡下面按钮）；传完自动消失，失败了能重试 -->
 <div class="upbar" id="upBar">
+  <div class="utrack"><i id="upFill"></i></div>
   <div class="utt">
     <div class="tt" id="upT"></div>
     <button id="upBtn" onclick="retryFails()" style="display:none">重试失败</button>
     <button class="ux" onclick="upBar(false)">×</button>
   </div>
-  <div class="utrack"><i id="upFill"></i></div>
 </div>
 
 <script src="core.js"></script>
@@ -3343,7 +3345,7 @@ $("fi").addEventListener("change", async function (e) {
 });
 
 /* ---------- 最近照片（应用内多选：少走系统选择器，快） ---------- */
-var PH = [], PHSEL = {}, PHTARGET = "single", PH_LIMIT = 300, PHSORT = "asc", PHDRAG = true, PH_HASMORE = true;
+var PH = [], PHSEL = {}, PHTARGET = "single", PH_LIMIT = 100, PHSORT = "asc", PHDRAG = true, PH_HASMORE = true;
 var PHMAX = 8;   /* 一个商品最多 8 张主图：选满就不让再选 */
 /* 2.2.2 拼多多自动抓图：PDD_LAST＝最近一次从拼多多存回来的张数 {n,a(主图),b(详情图)}；PDD_DET_IDS＝同批抓回来的详情图 id（第 2 步自动勾）*/
 var PDD_LAST = null, PDD_DET_IDS = [], PDD_CUR_URL = "";
@@ -3791,7 +3793,7 @@ function openPh(kind) {
   PHTARGET = kind || PICKFOR || "single";
   /* 批量配图/流水线：范围选默认关（点一张就选一张，少误选）；其它场景默认开；用户手动点过就按他点的来 */
   PHRANGE = PHRANGE_SET ? (PHRANGE_SET === 1) : (PHTARGET !== "bulk");
-  PH_LIMIT = 300;   /* 每次打开先只读 300 张，避免 2000 张卡死；要看更早的点「加载更早 +300」 */
+  PH_LIMIT = 100;   /* 每次打开先只读 100 张（100 张一档往上加，不一次读太多卡死）；要看更早的点「加载更早 +100」 */
   if (PHTARGET === "bulk") {
     BULKQ = (BULKQ || []).filter(spuOk);
     if (!BULKMODE) {
@@ -3815,6 +3817,13 @@ function openPh(kind) {
     : PHTARGET === "bulk" ? "配图" : "最近照片 → 套框";
   $("phT").textContent = t;
   $("phBulk").className = BULKMODE ? "" : "hide";
+  /* 单品详情页从「最近照片」选图时：多给一个「标为已上传」（不传了直接标掉，不用退出再回去点） */
+  var pmb = $("phMarkBtn");
+  if (pmb) {
+    var pmShow = (!BULKMODE && (PHTARGET === "main" || PHTARGET === "mainraw" || PHTARGET === "detail"));
+    pmb.style.display = pmShow ? "" : "none";
+    pmb.textContent = (PHTARGET === "detail" ? "详情图" : "主图") + "：标为已上传";
+  }
   if (BULKMODE) savePipeState();
   pinBulkTop();
   phSortLabel();
@@ -3847,6 +3856,8 @@ function closePh() {
   }
   try { PH_TOPSAVED = $("phSheet").scrollTop; } catch (e) { }
   $("phSheet").className = "sheet";
+  /* 相册开着时攒下的列表刷新（上传完/校准完被跳过的）在这里补一次 */
+  if (window.__listDirty) { window.__listDirty = 0; try { renderList(); renderBatchList(); } catch (eLD) { } }
   /* 配图中途关掉相册：跳过/配好的状态要马上反映到批量页和上传状态下拉 */
   if (BULKMODE) { try { flushHeavyPanels(); } catch (e) { } }
   savePipeState();
@@ -3861,13 +3872,29 @@ function pinBulkTop() {
   } catch (e) { }
 }
 window.addEventListener("resize", function () { try { syncSplitUI(); } catch (e) { } if (BULKMODE) pinBulkTop(); });
-window.__phPerm = function (ok) { if (ok && $("phSheet").className.indexOf("on") >= 0) loadPh(); };
+window.__phPerm = function (ok) {
+  if (!ok || $("phSheet").className.indexOf("on") < 0) return;
+  /* 2.2.5：相册有新照片（拼多多在存图）时不再整表重读重画（每次都卡一下、还会把滚动位置冲掉）：
+     只把新图增量插进网格；在拼多多那边/正在上传时先不动，回来由 __resume / pipelineResume 统一补 */
+  var g = $("phGrid");
+  if (PH.length && g && g.children.length) {
+    try {
+      if (document.hidden || !FOCUSED || BULKUPBUSY) return;
+      var now = Date.now();
+      if (now - (window.__phPermT || 0) < 800) return;
+      window.__phPermT = now;
+      if (phTopRefresh(100) > 0 && !phOrderList().length && autoFillOn()) { try { phAutoFresh(true); } catch (e1) { } }
+    } catch (e0) { }
+    return;
+  }
+  loadPh();
+};
 function phSortLabel() {
   var b = $("phSortBtn"); if (b) b.textContent = PHSORT === "asc" ? "顺序：保存时间 ↑" : "顺序：最新在前 ↓";
 }
 function phSort() {
   PHSORT = PHSORT === "asc" ? "desc" : "asc";
-  PH_LIMIT = 300; phSortLabel(); loadPh();
+  PH_LIMIT = 100; phSortLabel(); loadPh();
   toast(PHSORT === "asc" ? "按保存时间排（跟拼多多存图顺序一致）" : "最新的排最前");
 }
 function loadPh() {
@@ -3888,8 +3915,8 @@ function loadPh() {
   }
   $("phTip").textContent = "正在读相册…";
   $("phGrid").innerHTML = "";
-  /* 分屏时半屏高度有限：只读 180 张、5 列小图，翻起来快也不容易卡 */
-  var want = document.body.classList.contains("split") ? Math.min(PH_LIMIT, 180) : PH_LIMIT;
+  /* 一档 100 张（分屏也一样，5 列小图）：先读最近 100 张，要看更早的点「加载更早 +100」 */
+  var want = PH_LIMIT;
   var o = {};
   try { o = JSON.parse(callNative("phList", String(want), PHSORT) || "{}"); } catch (e) { o = {}; }
   if (o.perm === 1) {
@@ -3912,7 +3939,7 @@ function loadPh() {
   var mb = $("phMoreBtn");
   if (mb) {
     mb.style.display = (PH_LIMIT < 2000 && PH_HASMORE) ? "" : "none";
-    mb.textContent = "加载更早 +300（已 " + PH.length + " 张）";
+    mb.textContent = "加载更早 +100（已 " + PH.length + " 张）";
   }
   renderPh();
   PH_NEED = 0;                       /* 刚重画过，别让"回来要重建"的标记留着又清一次 */
@@ -4036,19 +4063,51 @@ function phClear() {
   PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   phPaint(); toast("已清空已选");
 }
+/* 加载更早的照片：每次 +100（一档 100 张），只把新加的这 100 张拼到网格最前面/最后面，
+   不重读、不重画整表（网格节点/已选/滚动位置都不动），比之前整表重载快很多 */
 function phMore() {
-  var s = $("phSheet"), oldH = s ? s.scrollHeight : 0, oldT = s ? s.scrollTop : 0, oldN = PH.length;
+  var s = $("phSheet"), oldH = s ? s.scrollHeight : 0, oldT = s ? s.scrollTop : 0;
   if (PH_LIMIT >= 2000) return toast("已经加载到最多 2000 张了");
   if (!PH_HASMORE) return toast("没有更早的照片了");
-  PH_LIMIT = Math.min(2000, PH_LIMIT + 300);
-  loadPh();
-  if (PHSORT === "asc") setTimeout(function () {
-    try {
-      if (PH.length <= oldN) { s.scrollTop = oldT; toast("没有更早的照片了"); return; }
-      s.scrollTop = oldT + (s.scrollHeight - oldH);
-    } catch (e) { }
-  }, 80);
-  toast("已加载最近 " + PH.length + " 张（每次 +300，最多 2000）");
+  var want = Math.min(2000, PH_LIMIT + 100);
+  var o = {};
+  try { o = JSON.parse(callNative("phList", String(want), PHSORT) || "{}"); } catch (e) { o = {}; }
+  if (o.perm === 1) return toast("没给「读取照片」权限，读不到更早的照片");
+  var items = o.items || [];
+  PH_LIMIT = want;
+  PH_HASMORE = (o.more === true) || (o.more === undefined && items.length >= want);
+  var have = {};
+  PH.forEach(function (p) { have[String(p.id)] = 1; });
+  var add = items.filter(function (p) { return !have[String(p.id)]; });
+  var mb = $("phMoreBtn");
+  if (add.length) {
+    var asc = (PHSORT === "asc");
+    if (asc) PH = add.concat(PH); else PH = PH.concat(add);
+    var g = $("phGrid");
+    if (g && g.children.length) {
+      var html = add.map(function (p) {
+        return '<div class="it" data-pid="' + p.id + '" onclick="phTog(\'' + p.id + '\')"><img loading="lazy" decoding="async" src="' + p.t + '" onerror="this.onerror=null;this.style.opacity=.22">' +
+          '<div class="ord"></div><div class="ck">✓</div></div>';
+      }).join("");
+      if (asc) g.insertAdjacentHTML("afterbegin", html); else g.insertAdjacentHTML("beforeend", html);
+      try {
+        var els = g.querySelectorAll(".it");
+        for (var i = 0; i < els.length; i++) PHNODE[String(els[i].getAttribute("data-pid"))] = els[i];
+      } catch (e2) { }
+      if (asc && s) { var dh = g.offsetHeight - oldH; if (dh > 0) { s.scrollTop = oldT + dh; PH_TOPSAVED = s.scrollTop; } }
+      try { phPaint(); } catch (e3) { }
+    } else {
+      try { renderPh(); } catch (e4) { }
+    }
+    if ($("phTip")) $("phTip").textContent = $("phTip").textContent.replace(/共 \d+ 张/, "共 " + PH.length + " 张");
+    toast("已加载最近 " + PH.length + " 张（每次 +100，最多 2000）");
+  } else {
+    toast(PH_HASMORE ? "这一档没有更早的照片了（再点一次试试）" : "没有更早的照片了");
+  }
+  if (mb) {
+    mb.style.display = (PH_LIMIT < 2000 && PH_HASMORE) ? "" : "none";
+    mb.textContent = "加载更早 +100（已 " + PH.length + " 张）";
+  }
 }
 function phById(id) { for (var i = 0; i < PH.length; i++) if (String(PH[i].id) === String(id)) return PH[i]; return null; }
 function phOkLabel() {
@@ -4393,7 +4452,8 @@ function syncProdPic(spu) {
     if (f.length) { p.picture = d.picture || ""; p._picN = f.length; p._picT = Date.now(); setPicOv(spu, f); }
     if (f.length) { MAINPICS[spu] = f; MAINPICS_T[spu] = Date.now(); }   /* 顶部顶图也能左右滑了 */
     try { if (String(BULKQ[BULKQI] || "") === spu) renderBulkPic(spu); } catch (e) { }
-    IMG_V++; renderList(); renderBatchList();
+    /* 相册开着（在挑图）时别重画商品列表：100 张卡重画一次会卡一下；关了相册 closePh 会统一补画 */
+    if (phOpen()) window.__listDirty = 1; else { IMG_V++; try { renderList(); renderBatchList(); } catch (e1) { } }
     if (BULKMODE && String(BULKQ[BULKQI]) === spu) refreshBulkHead();
   }).catch(function () { }).then(function () { delete PICSYNC[spu]; });
 }
@@ -4589,6 +4649,8 @@ function refreshBulkHead() {
   if (sb) sb.textContent = solo ? "不传这个，下一个" : (det ? "不传详情图，下一个" : "不传主图，选详情图");
   if (bb) bb.style.display = (det && !solo) ? "" : "none";
   if (skb) skb.style.display = solo ? "none" : "";
+  var mkb = $("phMarkBulkBtn");
+  if (mkb) mkb.textContent = (det ? "详情图" : "主图") + "：标为已上传";
   if (typeof phCount === "function") phCount();
 }
 /* 把某一侧已配的分组预选回相册（切步骤/回上一个用） */
@@ -4644,7 +4706,9 @@ function bulkDoneGroup(auto) {
   }
   setPhck(phMaxMs());
   var _upSpu = spu, _side = side;
-  bulkQueueSide(_upSpu, _side);          /* 先排进后台队列（主图套框压缩会慢一点，但不挡着继续选图） */
+  /* 旧版主线为什么顺：先把界面切到下一步/下一个（马上），套框压缩这种吃 CPU 的活排到 0.9 秒后再在后台慢慢跑。
+     以前一点就马上压缩上传，会把「切下一个商品 / 刷新顶图」抢卡半天，所以照旧版这样错开 */
+  setTimeout(function () { try { bulkQueueSide(_upSpu, _side); } catch (eQ) { } }, 900);
   if (!det && !solo) {
     /* 第 1 步主图完成（两步流水线）：不跳转、不进下一个商品，直接切到同商品的第 2 步详情图 */
     BULKSIDE = "detail";
@@ -4666,6 +4730,8 @@ function bulkDoneGroup(auto) {
   var nx = String(BULKQ[BULKQI]);
   preselectSide(nx, BULKSIDE);
   phPaint(); refreshBulkHead();
+  /* 下一组图多半就挨着这一组：停在最后选的这张附近，别又跳回最底下（旧版主线就是这样） */
+  try { if (its.length) phFocusTo(String(its[its.length - 1].id)); } catch (eF) { }
   var nxNm = (nameOf(prodById(nx)) || nx).slice(0, 14);
   var doneTxt = solo ? ((det ? "详情图" : "主图") + "配好了（只传" + (det ? "详情图" : "主图") + "）") : "这个商品配好了（主图+详情图）";
   if (autoFillOn() && !window.__IOS_NO_PIPEJUMP) {
@@ -4723,6 +4789,65 @@ function bulkSkipSide() {
   if (autoFillOn() && BULKQ[BULKQI]) { prefetchCovers(BULKQI, 3); setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 300); }
 }
 /* 整个商品都跳过（没传的那一边标跳过，已上传的不受影响） → 下一个 */
+/* 「标为已上传」：不退出相册、也不算跳过，把当前商品当前这一侧直接标成已上传，然后接着走下一步 / 下一个商品 */
+function bulkMarkCurUp() {
+  if (!BULKMODE || !BULKQ[BULKQI]) return;
+  var spu = String(BULKQ[BULKQI]), side = BULKSIDE, det = side === "detail", sNm = det ? "详情图" : "主图";
+  function doMark() {
+    if (det) markDUp(spu); else markUp(spu);
+    var k = statKey(spu, side);
+    BULKSTAT[k] = "uploaded"; delete BULKERR[k];
+    try { clearBulkFail(spu, side); } catch (e0) { }
+  }
+  setPhck(phMaxMs());
+  if (BULKONE) {
+    doMark();
+    var backM = BULKONE; BULKONE = null;
+    BULKQ = backM.q; BULKQI = backM.qi; BULKSIDE = backM.side || "main";
+    PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+    savePipeState();
+    try { closePh(); } catch (e) { }
+    renderBulkGroups(); renderBatchList(); bulkPickSummary();
+    toast("这个商品的" + sNm + "已标为「已上传」（图没动）");
+    return;
+  }
+  doMark();
+  if (BULKSOLO) {
+    var sd = BULKSOLO, sdet = sd === "detail";
+    if (sdet) PDD_DET_IDS = [];
+    BULKSIDE = sd; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+    BULKQI++;
+    if (BULKQI >= BULKQ.length) return bulkFinish();
+    savePipeState();
+    var snx = String(BULKQ[BULKQI]); preselectSide(snx, sd); phPaint(); refreshBulkHead();
+    toast(sNm + "已标为「已上传」（" + (sdet ? "主图" : "详情图") + "没动）→ 第 " + (BULKQI + 1) + " 个：" + (nameOf(prodById(snx)) || snx).slice(0, 14));
+    if (autoFillOn() && BULKQ[BULKQI]) { prefetchCovers(BULKQI, 3); setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 300); }
+    return;
+  }
+  if (!det) {
+    BULKSIDE = "detail"; preselectSide(spu, "detail");
+    var _ndm = preselectDetFresh(spu);
+    savePipeState(); phPaint(); refreshBulkHead();
+    toast("主图已标为「已上传」；接着选详情图" + (_ndm ? "（同批抓的 " + _ndm + " 张已自动勾好，点「上传详情图并下一个」）" : "（不想要就点「不传详情图，下一个」）"));
+    return;
+  }
+  PDD_DET_IDS = [];
+  BULKSIDE = "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  BULKQI++;
+  if (BULKQI >= BULKQ.length) return bulkFinish();
+  savePipeState();
+  var nx = String(BULKQ[BULKQI]); preselectSide(nx, "main"); phPaint(); refreshBulkHead();
+  toast("详情图已标为「已上传」→ 第 " + (BULKQI + 1) + " 个：" + (nameOf(prodById(nx)) || nx).slice(0, 14));
+  if (autoFillOn() && BULKQ[BULKQI]) { prefetchCovers(BULKQI, 3); setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 300); }
+}
+/* 单品详情页从相册选图时：「标为已上传」→ 关掉相册，把这一侧标成已上传 */
+function phMarkCurUp() {
+  if (BULKMODE) return bulkMarkCurUp();
+  if (!CUR) return toast("先打开一个商品");
+  var side = (PHTARGET === "detail") ? "detail" : "main";
+  try { closePh(); } catch (e) { }
+  curSetSide(side, "up");
+}
 function bulkSkip(noJump) {
   if (!BULKMODE) return;
   if (BULKONE) {
@@ -4849,11 +4974,7 @@ async function bulkPump() {
   BULKUPBUSY = true;
   while (BULKUPQ.length) {
     if (AUTHPAUSE) { toast("登录态失效，上传队列已暂停（共 " + BULKUPQ.length + " 个）"); break; }
-    if (document.hidden || !FOCUSED) {
-      upBar(true, "在拼多多那边，上传先停着；回到 App 自动接着传（还有 " + BULKUPQ.length + " 个）");
-      await waitVisible();
-      if (!BULKUPQ.length) break;
-    }
+    /* 跳去拼多多 / 切到别的界面时也接着传，不暂停（进度条在屏幕上方，回来就能看到传到哪了） */
     var job = BULKUPQ.shift();
     job.side = job.side === "detail" ? "detail" : "main";
     var jd = job.side === "detail";
@@ -4910,6 +5031,7 @@ async function bulkUploadOne(spu, use, framed, nm) {
       if (!u) throw new Error("第 " + (i + 1) + " 张没传上去");
       urls[i] = u; done++;
       upBar(true, (framed ? "套框上传 " : "直传 ") + nm + " " + done + "/" + use.length, 0, Math.round(done * 100 / use.length));
+      await new Promise(function (r) { setTimeout(r, 40); });   /* 让一下主线程：套框压缩连跑 8 张时，选图/滚动不至于卡住 */
     }
   }
   await Promise.all([worker(), worker()]);
@@ -4921,7 +5043,7 @@ async function bulkUploadOne(spu, use, framed, nm) {
   var pp = prodById(spu);
   if (pp) { if (arr) { pp.picture = (arr || []).join(","); pp._picN = arr.length; pp._picT = Date.now(); } }
   setPicOv(spu, arr || okUrls);                 /* 记住这次真实主图，重建商品库时不会被旧封面盖回去 */
-  IMG_V++; renderList(); renderBatchList();     /* 卡片立刻换成新封面 */
+  if (phOpen()) window.__listDirty = 1; else { IMG_V++; renderList(); renderBatchList(); }     /* 卡片立刻换成新封面（相册开着就先不重画，关相册时统一刷） */
   markUp(spu);                                  /* 本店永久记「已上传」 */
   var arc = archiveMains(spu, arr, urls, b64s, use.map(function (o) { return o.id; }), use.map(function (o) { return o.path || ""; }));
   if (BULKMODE && String(BULKQ[BULKQI]) === String(spu)) refreshBulkHead();
@@ -5645,24 +5767,25 @@ async function uploadToPics(kind, fs) {
 function isMainKind(k) { return k === "main" || k === "mainraw"; }
 /* 上传进度浮条 + 失败重试 */
 var UPFAIL = { kind: "", list: [] };
-/* 进度药丸别压在底部按钮条（.bar：撤销/重做/加到已选…）上：量一下当前露出来的 .bar 有多高，把药丸抬到它上面 */
+/* 进度药丸放在屏幕上方、吸顶栏下面（不再压底部按钮条）：量一下当前吸顶的 .hd / .top 有多高，把药丸放到它下面一点 */
 function upBarPlace() {
   var b = $("upBar"); if (!b) return;
-  var gap = 0;
+  var top = 0;
   try {
-    var bars = document.querySelectorAll(".bar");
-    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    var bars = document.querySelectorAll(".hd,.top");
     for (var i = 0; i < bars.length; i++) {
       var el = bars[i];
       if (!el.getClientRects || !el.getClientRects().length) continue;
       var r = el.getBoundingClientRect();
       if (r.height < 4 || r.width < 4) continue;
-      if (r.top < vh - 1 && r.bottom >= vh - 2) { var h = Math.round(vh - r.top); if (h > gap) gap = h; }
+      if (r.top <= 2 && r.bottom > top) top = Math.round(r.bottom);
     }
   } catch (e) { }
-  if (gap > 0) { b.style.bottom = (gap + 4) + "px"; b.style.paddingBottom = "0px"; }
-  else { b.style.bottom = "0px"; b.style.paddingBottom = ""; }
+  if (top > 0) { b.style.top = (top + 6) + "px"; b.style.paddingTop = "0px"; }
+  else { b.style.top = ""; b.style.paddingTop = ""; }
+  b.style.bottom = "";
 }
+
 window.addEventListener("resize", function () { try { var b = $("upBar"); if (b && b.className.indexOf(" on") >= 0) upBarPlace(); } catch (e) { } });
 function upBar(show, text, fails, pct) {
   var b = $("upBar"); if (!b) return;
