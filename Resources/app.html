@@ -1301,7 +1301,17 @@ function up(b64, name) {
 }
 window.__up = function (id, ok, payload) {
   var c = upCb[id]; if (!c) return; delete upCb[id];
-  if (ok === "1" || ok === 1 || ok === true) c.res(payload);
+  if (ok === "1" || ok === 1 || ok === true) {
+    /* iOS 原生桥回传的是 JSON.stringify 过的（字符串两头带双引号："http://p0.meituan.net/xx.jpg"），
+       直接当图片地址写进美团会被判「商品图片ssrf安全校验」失败；这里拆回纯地址。
+       安卓回传的就是纯地址，JSON.parse 会抛错，原样用即可。 */
+    if (typeof payload === "string") {
+      var pz = payload.replace(/^\s+/, "");
+      if (pz.charAt(0) === '"') { try { var v = JSON.parse(pz); if (typeof v === "string") payload = v; } catch (eU1) { } }
+      payload = String(payload || "").replace(/^["']+|["']+$/g, "");
+    }
+    c.res(payload);
+  }
   else c.rej(new Error(payload || "上传失败"));
 };
 
@@ -3157,8 +3167,10 @@ async function saveOrder(kind) {
   $("dMsg").textContent = "正在保存顺序…";
   try {
     var arr = kind === "main" ? PICS.mains : PICS.details;
-    if (kind === "main") await api("setMainOrder", [CUR.id, CFG.poi, arr]);
-    else await api("setDetailOrder", [CUR.id, CFG.poi, arr]);
+    /* iOS 版 PICS 里是转成 https 的显示地址；写回美团要还原成美团原始地址（http://…meituan.net/…），跟安卓提交的一致 */
+    var ordArr = arr.map(function (u) { return String(u || "").replace(/^https:\/\/([a-z0-9.-]*meituan\.net\/)/i, "http://$1"); });
+    if (kind === "main") await api("setMainOrder", [CUR.id, CFG.poi, ordArr]);
+    else await api("setDetailOrder", [CUR.id, CFG.poi, ordArr]);
     if (kind === "main") { CUR.picture = arr.join(","); CUR._picN = arr.length; CUR._picT = Date.now(); setPicOv(CUR.id, arr); IMG_V++; renderList(); renderBatchList(); }
     $("dMsg").textContent = "顺序已保存";
     toast("顺序已保存");

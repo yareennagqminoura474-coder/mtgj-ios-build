@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.1.3 · 与安卓 5.89 对齐（批量分组卡分页防卡；单个商品详情页本机缓存秒开，切后台回来/页面被重载不用再等数据）"
+    static let VER = "iOS 2.1.4 · 修商品详情页上传照片写入失败（「商品图片ssrf安全校验」：截图/选图上传后图片地址两头多了一对引号，写进美团被判非法图片地址；现在拆回纯地址，拖动排序保存时也还原成美团原始 http 地址，和安卓 5.89 提交的一致）""
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
