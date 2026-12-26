@@ -3548,7 +3548,17 @@ function startSingle() {
   }
   if (!ids.length) {
     ids = pipeAutoIds();
-    if (!ids.length) return toast("当前筛选里没有要配的商品：把筛选切到「未上传」或点待办总览的数字再点");
+    if (!ids.length) {
+      /* 2.2.1：上次筛选还停在别的状态（比如「已上传」）→ 点批量配图就是要配没传的，自动切回默认（未上传）再排一次 */
+      var mv = $("upStatSel1") ? $("upStatSel1").value : "0", dv = $("dupStatSel1") ? $("dupStatSel1").value : "0";
+      if (mv !== "0" || dv !== "0") {
+        try { $("upStatSel1").value = "0"; $("dupStatSel1").value = "0"; } catch (e0) { }
+        try { setUpFilter1(); setDupFilter1(); } catch (e1) { }
+        ids = pipeAutoIds();
+        if (ids.length) toast("刚才的筛选里没有要配的，已自动切回默认（未上传）：排了 " + ids.length + " 个");
+      }
+    }
+    if (!ids.length) return toast(PROD.length ? "当前筛选里没有要配的商品：把筛选切到「未上传」或点待办总览的数字再点" : "商品库还没加载完：等 1～2 秒（或点「刷新商品」）再点「批量配图」");
     BULKQ = ids.slice(); BULKQI = 0; BULKGRP = {}; BULKDGRP = {};
     for (var q = 0; q < BULKQ.length; q++) {
       if (!(mainUpState(BULKQ[q]) === "uploaded" && detUpState(BULKQ[q]) === "uploaded")) { BULKQI = q; break; }
@@ -4486,10 +4496,13 @@ function bulkDoneGroup(auto) {
   preselectSide(nx, "main");
   phPaint(); refreshBulkHead();
   var nxNm = (nameOf(prodById(nx)) || nx).slice(0, 14);
-  if (autoFillOn()) {
+  if (autoFillOn() && !window.__IOS_NO_PIPEJUMP) {
     prefetchCovers(BULKQI, 3);
     toast("这个商品配好了（主图+详情图）→ 第 " + (BULKQI + 1) + " 个：" + nxNm + "，马上识图");
     setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 300);
+  } else if (autoFillOn()) {
+    /* iOS 没有「扔给拼多多 App 识图」的通道：不自动跳，提示去存图或直接选 */
+    toast("这个商品配好了（主图+详情图）→ 第 " + (BULKQI + 1) + " 个：" + nxNm + "：已存图就在相册里接着选，没存先点「拼多多一键存图」");
   } else {
     toast("这个商品配好了 → 第 " + (BULKQI + 1) + " 个：" + nxNm);
   }

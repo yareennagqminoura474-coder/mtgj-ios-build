@@ -89,7 +89,10 @@ final class LocalServer {
             }
             var one: Int32 = 1
             setsockopt(cfd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-            handle(cfd)
+            /* 2.2.1：相册缩略图一张要几十毫秒，串行处理会让网格一片空白；每个连接丢到并发队列里各管各的 */
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                self?.handle(cfd)
+            }
         }
     }
 
@@ -123,6 +126,20 @@ final class LocalServer {
                     body = d; code = "200 OK"; ctype = LocalServer.mime(name)
                 } else if let d = try? Data(contentsOf: d2) {
                     body = d; code = "200 OK"; ctype = LocalServer.mime(name)
+                }
+            }
+        } else if path.hasPrefix("/ph/") {
+            /* 2.2.1 应用内相册网格：/ph/t/<id> 缩略图（340px）、/ph/f/<id> 原图（≤1600px）
+               id 是 PHAsset.localIdentifier（里面有 /），页面用 encodeURIComponent 编过，这里解回来 */
+            let rest = String(path.dropFirst(4))
+            if rest.hasPrefix("t/") || rest.hasPrefix("f/") {
+                let full = rest.hasPrefix("f/")
+                let rawId = String(rest.dropFirst(2))
+                let pid = rawId.removingPercentEncoding ?? rawId
+                if let d = PhotoLib.shared.imageData(id: pid, full: full) {
+                    body = d
+                    code = "200 OK"
+                    ctype = "image/jpeg"
                 }
             }
         } else if path.hasPrefix("/fs/") {

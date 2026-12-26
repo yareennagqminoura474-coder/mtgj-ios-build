@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.0 · 新增拼多多一键存图：商品页里浮一个按钮，一键把主图+详情图全存相册（自动读剪贴板链接、自动往下翻采集）"
+    static let VER = "iOS 2.2.1 · 修好批量配图：改回 App 内相册网格（按未上传自动排第 1 个，点图直接传主图/详情图，不再弹系统选图器）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -92,6 +92,14 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         buildLoginBar()
         buildEleBar()
         buildPddBar()
+        // 2.2.1 应用内相册网格：原生扫相册 → 把最近照片列表推给页面（window.__IOS_PH）
+        PhotoLib.shared.port = localPort
+        PhotoLib.shared.onPush = { [weak self] json, perm, limited in
+            guard let s = self else { return }
+            let js = "window.__IOS_PH=\(s.jsStr(json));window.__IOS_PH_PERM=\(perm);window.__IOS_PH_LIMITED=\(limited);" +
+                "window.__phPerm&&window.__phPerm(1);window.__iosPhUi&&window.__iosPhUi();"
+            s.js1(js)
+        }
         if localPort > 0, let u = URL(string: "http://127.0.0.1:\(localPort)/app.html") {
             wv1.load(URLRequest(url: u))
         } else {
@@ -108,6 +116,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
 
     @objc func onResume() {
         wv1.evaluateJavaScript("window.__resume && window.__resume();", completionHandler: nil)
+        PhotoLib.shared.ask(force: true)
         pushState()
         pushAccToJS()
     }
@@ -602,6 +611,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         wvP.frame = CGRect(x: 0, y: 52, width: view.bounds.width, height: view.bounds.height - 52)
         view.bringSubviewToFront(wvP)
         view.bringSubviewToFront(pddBar)
+        // 2.2.1：在拼多多这边时先暂停后台上传（别抢 CPU，不然存一张图等半天）；关掉回来由 __pddBack → __resume 接着传
+        js1("window.__focus && window.__focus(0)")
         if let url = URL(string: u) {
             wvP.load(URLRequest(url: url))
         } else if wvP.url == nil, let home = URL(string: "https://mobile.yangkeduo.com/") {
@@ -705,6 +716,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                         let msg = "已存 \(cnt) 张（主图 \(nm) + 详情图 \(nd)）"
                         s2.pddMsg(msg + " ✓ 点左上「‹ 关闭」回去", done: true)
                         s2.toast(msg + "到相册，点左上「‹ 关闭」回流水线，新图会自动勾上")
+                        // 2.2.1：存完马上重读相册列表，回去时窗格里的新图已经在最前面
+                        PhotoLib.shared.ask(force: true)
                     }
                 }
             }
@@ -731,6 +744,11 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     // MARK: - 网页回调
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === wv1 {
+            // 2.2.1：页面加载完就先把相册列表准备好（已授权直接扫；没问过就弹一次「读取照片」授权）
+            PhotoLib.shared.ask(force: false)
+            return
+        }
         if webView == wvE { eleLastUrl = webView.url?.absoluteString ?? ""; return }
         if webView == wvP {
             if let t = webView.title, !t.isEmpty {
@@ -926,6 +944,12 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             saveIdentBatch(a)
         case "pddOpen":
             openPddBrowser(a)
+
+        // ---- 2.2.1 应用内相册网格（PhotoLib）----
+        case "phAsk":
+            PhotoLib.shared.ask(force: a == "1")
+        case "phLimited":
+            PhotoLib.shared.presentLimited(from: topPresenter())
 
         // ---- 搬运店铺：淘宝闪购窗口 ----
         case "eleShow":

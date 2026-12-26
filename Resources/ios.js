@@ -166,76 +166,51 @@
     });
   }
 
-  /* ---------- 相册：iOS 用系统选择器替代应用内相册网格 ---------- */
-  function iosBulkPick() {
-    if (typeof BULKMODE === 'undefined' || !BULKMODE) { try { pickFor('single'); } catch (e) { } return; }
-    window.__iosNativePick('photo', function (fs) {
-      if (!fs || !fs.length) return;
-      try {
-        var spu = String(BULKQ[BULKQI]), side = BULKSIDE, det = side === 'detail', cap = bkCap();
-        if (fs.length > cap) toast((det ? '详情图' : '主图') + '最多 ' + cap + ' 张，已取前 ' + cap + ' 张');
-        var its = fs.slice(0, cap).map(function (f, i) {
-          var u = URL.createObjectURL(f);
-          return { id: 'ios:' + Date.now() + ':' + i, pid: 'ios', t: u, full: u, lib: u, path: '', name: f.name || ('图片' + (i + 1)) };
-        });
-        sideGrp(side)[spu] = its;
-        BULKSTAT[statKey(spu, side)] = 'ready'; delete BULKERR[statKey(spu, side)];
-        bulkQueueSide(spu, side);
-        var back = (typeof BULKONE !== 'undefined' && BULKONE) ? BULKONE : null;
-        if (back) {
-          /* 卡片上的「选主图/选详情图/重选」走的是 bulkSelSide：只临时替换队列，选完要还原 */
-          BULKONE = null;
-          BULKQ = back.q; BULKQI = back.qi; BULKSIDE = back.side || 'main';
-          var inPipe = det && back.side === 'detail' && BULKQ.length && String(BULKQ[BULKQI]) === spu;
-          if (inPipe) {
-            /* 流水线里这个商品的详情图选完：才轮到下一个商品 */
-            BULKSIDE = 'main'; BULKQI++;
-            if (BULKQI >= BULKQ.length) { renderBulkGroups(); renderBatchList(); bulkPickSummary(); try { bulkFinish(); } catch (e2) { } return; }
-            var nx0 = String(BULKQ[BULKQI]);
-            savePipeState(); preselectSide(nx0, 'main');
-            try { phPaint(); refreshBulkHead(); } catch (e3) { }
-            toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx0)) || nx0)).slice(0, 14) + '（点卡片「选主图」继续）');
-          } else {
-            var curInQ = (BULKMODE && BULKQ.length && BULKQI < BULKQ.length) ? String(BULKQ[BULKQI]) : '';
-            if (!det && curInQ && curInQ === spu) { BULKSIDE = 'detail'; preselectSide(spu, 'detail'); }
-            savePipeState();
-            try { phPaint(); refreshBulkHead(); } catch (e4) { }
-            toast('这组' + (det ? '详情图' : '主图') + '改成 ' + its.length + ' 张，正在后台上传');
-          }
-          renderBulkGroups(); renderBatchList(); bulkPickSummary();
-          return;
-        }
-        if (!det) {
-          BULKSIDE = 'detail'; preselectSide(spu, 'detail'); savePipeState();
-          try { phPaint(); refreshBulkHead(); } catch (e1) { }
-          toast('主图 ' + its.length + ' 张已提交（后台在传）；回到商品卡点「选详情图」继续配详情图');
-        } else {
-          BULKSIDE = 'main'; BULKQI++;
-          if (BULKQI >= BULKQ.length) { renderBulkGroups(); renderBatchList(); bulkPickSummary(); try { bulkFinish(); } catch (e2) { } return; }
-          var nx = String(BULKQ[BULKQI]);
-          savePipeState(); preselectSide(nx, 'main');
-          try { phPaint(); refreshBulkHead(); } catch (e3) { }
-          toast('这个商品配好了 → 第 ' + (BULKQI + 1) + ' 个：' + String((nameOf(prodById(nx)) || nx)).slice(0, 14) + '（点卡片「选主图」继续）');
-        }
-        renderBulkGroups(); renderBatchList(); bulkPickSummary();
-      } catch (e) { toast('选图出错：' + String((e && e.message) || e)); }
-    });
+  /* ---------- 应用内相册网格（2.2.1）----------
+     2.1.x/2.2.0 的时候 iOS 没有相册列表桥，openPh 被劫持成系统选图器（PHPicker）：
+     点「批量配图」不排队、不显示第几个商品，直接弹相册选照片。
+     现在原生 PhotoLib 把最近照片列表推过来（window.__IOS_PH），phList/phFull 用真数据，
+     openPh 不再劫持 —— 跟安卓一样走 App 内相册网格。 */
+  var PH_ASK_T = 0;
+  function phAsk(force) {
+    var now = Date.now();
+    if (!force && now - PH_ASK_T < 1200) return;
+    PH_ASK_T = now;
+    post('phAsk', force ? '1' : '', '');
   }
-  function patchOpenPh() {
-    if (typeof window.openPh === 'function' && !window.__IOS_PH) {
-      window.__IOS_PH = 1;
-      window.openPh = function (kind) {
-        if (kind === 'bulk') { try { iosBulkPick(); } catch (e) { } return; }
-        try { pickFor(kind === 'main' || kind === 'mainraw' || kind === 'detail' ? kind : 'single'); } catch (e) { }
-      };
+  var _phRaw = null, _phArr = null;
+  function phItems() {
+    var raw = (typeof window.__IOS_PH === 'string') ? window.__IOS_PH : '';
+    if (raw !== _phRaw) {
+      _phRaw = raw;
+      try { _phArr = JSON.parse(raw || '[]') || []; } catch (e) { _phArr = []; }
     }
-    if (!window.__IOS_PH) setTimeout(patchOpenPh, 250);
+    return _phArr || [];
   }
-  if (document.readyState !== 'loading') setTimeout(patchOpenPh, 0);
-  else document.addEventListener('DOMContentLoaded', function () { setTimeout(patchOpenPh, 0); });
-  /* iOS 没有安卓那种“把主图直接扔给拼多多识图”的系统通道；装包/配图入口里
-     自动 pipeJump 会在系统选图器刚弹出时又去下载图片并弹分享面板，导致配图界面被顶掉。
-     iOS 端改为只开系统选图器，用户先在拼多多存好图再回来选。 */
+  function iosPhUi() {
+    try {
+      var tip = document.getElementById('phTip');
+      if (!tip || !tip.parentNode) return;
+      var btn = document.getElementById('iosPhMore');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.id = 'iosPhMore';
+        btn.className = 'mini';
+        btn.textContent = '＋ 添加可读照片';
+        btn.style.cssText = 'display:none;margin:0 0 8px 6px;color:#1b4f8a;font-weight:700';
+        btn.onclick = function () { post('phLimited', '', ''); toast('在弹出的界面里把相册照片都勾上 → 完成，回来自动刷新'); };
+        tip.parentNode.insertBefore(btn, tip.nextSibling);
+      }
+      btn.style.display = (window.__IOS_PH_LIMITED === 1 || window.__IOS_PH_LIMITED === '1') ? '' : 'none';
+      if (window.__IOS_PH_PERM === 1 && tip.textContent && tip.textContent.indexOf('读取照片') >= 0) {
+        tip.textContent = '还没给「读取相册」权限：弹窗里点「允许完全访问」；之前点过拒绝的，去 iPad「设置 → 隐私与安全性 → 照片 → 美团商品管家 → 所有照片」，回来点「刷新相册」';
+      }
+    } catch (e) { }
+  }
+  window.__iosPhUi = iosPhUi;
+  setInterval(iosPhUi, 1200);
+  /* iOS 没有安卓那种“把主图直接扔给拼多多识图”的系统通道（一调就会下载图片并弹分享面板、切走 App）。
+     iOS 端配下一个商品用内置拼多多网页版「一键存图」或相册里已存好的图，这里不自动跳。 */
   /* 安卓专属能力在 iOS 上直接不展示/明确提示，避免点了没反应或误报 */
   function iosHideAndroidOnly() {
     try {
@@ -254,13 +229,14 @@
       window.autoDelOn = function () { return false; };
       window.bulkMaybeDelete = function () { };
       window.repairScan = function () {
-        if (typeof toast === 'function') toast('iOS 用系统相册选择器，不支持扫描补缺；请直接重选这一组图');
+        if (typeof toast === 'function') toast('iOS 不支持扫描补缺：直接点那一组的「重选」重新挑图');
       };
     }
   }
   function patchPipeJump() {
     if (typeof window.pipeJump === 'function' && !window.__IOS_PIPEJUMP) {
       window.__IOS_PIPEJUMP = 1;
+      window.__IOS_NO_PIPEJUMP = 1;
       window.pipeJump = function () { };
     }
     if (!window.__IOS_PIPEJUMP) setTimeout(patchPipeJump, 250);
@@ -400,9 +376,21 @@
     /* ---------- 压缩包 ---------- */
     pickZip: function (token) { try { pickZipJS(String(token || '')); } catch (e) { try { window.__zipPicked && window.__zipPicked(token, 0, String((e && e.message) || e)); } catch (e2) { } } },
 
-    /* ---------- 相册 / 系统能力（iOS 降级项） ---------- */
-    phList: function () { return '{"perm":0,"more":0,"items":[]}'; },
-    phFull: function () { return ''; },
+    /* ---------- 相册 / 系统能力（2.2.1：相册列表走原生 PhotoLib，真数据） ---------- */
+    phList: function (n, sort) {
+      if (window.__IOS_PH_PERM === 1 || typeof window.__IOS_PH !== 'string') { phAsk(false); return '{"perm":1,"more":false,"items":[]}'; }
+      var all = phItems();
+      var want = Math.max(1, Math.min(2000, parseInt(n, 10) || 300));
+      var top = all.slice(0, want);            /* 原生的列表是最新在前 */
+      var more = all.length > want;
+      if (sort === 'asc') top = top.slice().reverse();   /* 跟安卓一样：升序＝这一档里最旧的排前、最新的排后 */
+      return JSON.stringify({ perm: 0, more: more, items: top });
+    },
+    phFull: function (id) {
+      id = String(id == null ? '' : id);
+      if (!id || id.indexOf('ios:') === 0) return '';
+      return location.origin + '/ph/f/' + encodeURIComponent(id);
+    },
     phHashes: function () { return '{}'; },
     prefetch: function () { return ''; },
     split: function () { return '0'; },
