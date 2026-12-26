@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.2 · 自动抓拼多多图：复制拼多多链接后点「批量配图」/商品页「加主图·加详情图」→ 自动读链接→抓全部主图+详情图存相册→自动勾好（抓完自动回来）"
+    static let VER = "iOS 2.2.3 · 压缩包一键套框/文件夹导入不再卡 400 张：全店 500 多个品（几千张图）一次全读进来（和安卓 5.92 对齐）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

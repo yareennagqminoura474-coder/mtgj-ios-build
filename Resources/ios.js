@@ -152,10 +152,11 @@
     window.__iosNativePick('zip', async function (fs) {
       if (!fs || !fs.length) { finish(0, ''); return; }
       var items = [], zips = [], errs = [];
+      var ZIPMAX = 8000;   /* 以前写死 400 张，全店 500 多个品只能读进来 400 张；和安卓一致放到 8000 */
       for (var i = 0; i < fs.length; i++) {
-        if (items.length >= 400) break;
+        if (items.length >= ZIPMAX) break;
         try {
-          await unzipOne(fs[i], i, 400 - items.length, items);
+          await unzipOne(fs[i], i, ZIPMAX - items.length, items);
           zips.push(fs[i].name || ('压缩包' + (i + 1)));
         } catch (e) {
           errs.push((fs[i].name || ('压缩包' + (i + 1))) + '：' + String((e && e.message) || e));
