@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.1 · 修好批量配图：改回 App 内相册网格（按未上传自动排第 1 个，点图直接传主图/详情图，不再弹系统选图器）"
+    static let VER = "iOS 2.2.2 · 自动抓拼多多图：复制拼多多链接后点「批量配图」/商品页「加主图·加详情图」→ 自动读链接→抓全部主图+详情图存相册→自动勾好（抓完自动回来）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -54,6 +54,10 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     var pddSavedTotal = 0
     var pddSavedMain = 0
     var pddSavedDetail = 0
+    // ---- 2.2.2 自动抓图：剪贴板读到拼多多链接 → 自动开商品页 → 自动采图 → 存完自动回来 ----
+    var pddAutoCrawl = false      // 这次打开是「自动抓」模式（抓完/失败自动关掉拼多多窗口回去）
+    var pddAutoTries = 0          // 商品页还没出来时重试几次
+    var pddAutoLoading = false    // 正在等页面出商品页/自动采图已启动（期间别重复触发）
     var loginBar: UIView!
     var loginTitle: UILabel!
     var toastLabel: UILabel?
@@ -599,7 +603,22 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         var u = MainViewController.extractPddUrl(raw)
         if u.isEmpty, let s = UIPasteboard.general.string { u = MainViewController.extractPddUrl(s) }
         if u.isEmpty { u = "https://mobile.yangkeduo.com/" }
+        pddAutoCrawl = false
         showPddFrame(u)
+    }
+
+    /// 2.2.2 自动抓图：页面（批量配图 / 加主图 / 加详情图）从剪贴板读到拼多多链接 → 自动开这个商品页 → 自动采图存相册 → 存完自动关窗回去
+    func pddAutoStart(_ raw: String) {
+        let u = MainViewController.extractPddUrl(raw)
+        if u.isEmpty {
+            toast("剪贴板里没看到拼多多链接（先复制拼多多商品链接再点）")
+            return
+        }
+        pddAutoCrawl = true
+        pddAutoTries = 0
+        pddAutoLoading = false
+        showPddFrame(u)
+        pddTitle?.text = "自动抓拼多多图…（不用操作，抓完自动回去）"
     }
 
     func showPddFrame(_ u: String) {
@@ -622,6 +641,9 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
 
     func hidePddFrame() {
         pddShowing = false
+        pddAutoCrawl = false
+        pddAutoLoading = false
+        pddAutoTries = 0
         pddBar.isHidden = true
         wvP.alpha = 0
         wvP.frame = view.bounds
@@ -630,11 +652,68 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         js1("window.__pddBack && window.__pddBack(\(n),\(a),\(b))")
     }
 
+    /// 2.2.2 自动抓：页面加载后试探能否开始采图（商品页才会开始）；返回后没开始（还不是商品页）就隔 1.2 秒再试，最多 6 次
+    func pddAutoKick() {
+        guard pddAutoCrawl, pddShowing, !pddAutoLoading else { return }
+        pddAutoLoading = true
+        wvP.evaluateJavaScript("(typeof window.__pddAuto==='function') ? String(window.__pddAuto()) : '0'") { [weak self] res, _ in
+            DispatchQueue.main.async {
+                guard let s0 = self else { return }
+                s0.pddAutoLoading = false
+                guard s0.pddAutoCrawl, s0.pddShowing else { return }
+                let v = (res as? String) ?? ((res as? NSNumber)?.stringValue ?? "0")
+                if v == "1" {
+                    s0.pddTitle?.text = "正在自动抓图（自动往下翻）…不用操作"
+                    s0.toast("拼多多：正在自动抓主图+详情图（不用操作，抓完自动回来）")
+                    return
+                }
+                s0.pddAutoTries += 1
+                if s0.pddAutoTries >= 6 {
+                    s0.pddAutoFail("自动抓取没成功：打开的不是拼多多商品页（可能要重新登录拼多多；点顶部「拼多多一键存图」进去登录一次，以后再复制链接点批量配图就行）")
+                    return
+                }
+                s0.pddTitle?.text = "自动抓图：正在等商品页出来…"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak s0] in s0?.pddAutoKick() }
+            }
+        }
+    }
+
+    /// 2.2.2 自动抓失败/没抓到：提示 + 自动关掉拼多多窗口回去（不会卡在拼多多页面）
+    func pddAutoFail(_ msg: String) {
+        guard pddAutoCrawl else { return }
+        pddAutoCrawl = false
+        pddAutoLoading = false
+        toast(msg)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let s0 = self, s0.pddShowing else { return }
+            s0.hidePddFrame()
+        }
+    }
+
+    /// 2.2.2 自动抓存完：先让 PhotoLib 重扫相册（新图进列表 → 页面 window.__IOS_PH 更新），扫完再关窗回去，回去直接就能看到/勾上新图
+    func pddAutoBackWhenListed() {
+        let g0 = PhotoLib.shared.scanGen
+        PhotoLib.shared.ask(force: true)
+        pddPollListed(g0, 0)
+    }
+    func pddPollListed(_ g0: Int, _ n: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let s0 = self, s0.pddShowing else { return }
+            if PhotoLib.shared.scanGen > g0, !PhotoLib.shared.busyScan {
+                s0.hidePddFrame()
+                return
+            }
+            if n >= 28 { s0.hidePddFrame(); return }     // 最多等 7 秒，等不到也照样回去（JS 那边还会重试刷新）
+            s0.pddPollListed(g0, n + 1)
+        }
+    }
+
     /// 页面按了「一键存主图+详情图」：原生下载全部图片 → 按顺序一张张存相册（顺序＝主图在前、详情图在后）
     func pddSaveAll(_ json: String) {
         guard let d = json.data(using: .utf8),
               let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
             pddMsg("没读到图片清单，再点一次", done: true)
+            if pddAutoCrawl { pddAutoFail("自动抓取：没读到图片清单，再复制一次链接试试") }
             return
         }
         let mains = (o["mains"] as? [String]) ?? []
@@ -651,7 +730,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         }
         if urls.isEmpty {
             pddMsg("没抓到图", done: true)
-            toast("没抓到图：如果是登录页，先登录拼多多；如果是商品页，往下滑一下再点")
+            if pddAutoCrawl { pddAutoFail("自动抓取：这个页面没抓到图（可能要重新登录拼多多，或这个链接不是商品页）") }
+            else { toast("没抓到图：如果是登录页，先登录拼多多；如果是商品页，往下滑一下再点") }
             return
         }
         let nMain = mains.count
@@ -689,7 +769,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             }
             if imgs.isEmpty {
                 s2.pddMsg("图片都没下载下来，检查网络再点", done: true)
-                s2.toast("拼多多的图都没下载下来，检查网络后再点一次")
+                if s2.pddAutoCrawl { s2.pddAutoFail("自动抓取：拼多多的图没下载下来（检查网络后再点一次）") }
+                else { s2.toast("拼多多的图都没下载下来，检查网络后再点一次") }
                 return
             }
             s2.pddMsg("正在存进相册（\(imgs.count) 张）…", done: false)
@@ -697,7 +778,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                 guard st == .authorized || st == .limited else {
                     DispatchQueue.main.async {
                         s2.pddMsg("没给相册权限", done: true)
-                        s2.toast("没给相册权限：设置 → 隐私与安全性 → 照片 → 允许添加照片")
+                        if s2.pddAutoCrawl { s2.pddAutoFail("没给相册权限：设置 → 隐私与安全性 → 照片 → 美团商品管家 → 允许添加照片") }
+                        else { s2.toast("没给相册权限：设置 → 隐私与安全性 → 照片 → 允许添加照片") }
                     }
                     return
                 }
@@ -705,7 +787,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                     DispatchQueue.main.async {
                         if cnt <= 0 {
                             s2.pddMsg("存相册失败", done: true)
-                            s2.toast("存相册失败：请到 设置 → 隐私与安全性 → 照片 里允许添加照片")
+                            if s2.pddAutoCrawl { s2.pddAutoFail("存相册失败：请到 设置 → 隐私与安全性 → 照片 里允许添加照片") }
+                            else { s2.toast("存相册失败：请到 设置 → 隐私与安全性 → 照片 里允许添加照片") }
                             return
                         }
                         let nm = min(cnt, keptMain)
@@ -714,6 +797,15 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                         s2.pddSavedMain += nm
                         s2.pddSavedDetail += nd
                         let msg = "已存 \(cnt) 张（主图 \(nm) + 详情图 \(nd)）"
+                        if s2.pddAutoCrawl {
+                            // 2.2.2 自动抓：存完等相册列表刷新好 → 自动关窗回去（JS 那边自动勾图）
+                            s2.pddAutoCrawl = false
+                            s2.pddAutoLoading = false
+                            s2.pddMsg(msg + " ✓ 正在回去…", done: true)
+                            s2.toast(msg + "已自动存进相册，正在回到配图（新图会自动勾上）…")
+                            s2.pddAutoBackWhenListed()
+                            return
+                        }
                         s2.pddMsg(msg + " ✓ 点左上「‹ 关闭」回去", done: true)
                         s2.toast(msg + "到相册，点左上「‹ 关闭」回流水线，新图会自动勾上")
                         // 2.2.1：存完马上重读相册列表，回去时窗格里的新图已经在最前面
@@ -753,6 +845,13 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         if webView == wvP {
             if let t = webView.title, !t.isEmpty {
                 pddTitle?.text = t.count > 16 ? String(t.prefix(16)) + "…" : t
+            }
+            // 2.2.2 自动抓：页面加载完 1 秒后试着开始采图（商品页才会开始；不是就隔 1.2 秒再试）
+            if pddAutoCrawl {
+                pddTitle?.text = "自动抓图：正在打开商品页…"
+                pddAutoTries = 0
+                pddAutoLoading = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.pddAutoKick() }
             }
             return
         }
@@ -850,7 +949,13 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             if act == "close" { DispatchQueue.main.async { self.hidePddFrame() }; return }
             if act == "toast" {
                 let m = (d["msg"] as? String) ?? ""
-                DispatchQueue.main.async { self.toast(m) }
+                DispatchQueue.main.async {
+                    self.toast(m)
+                    // 2.2.2 自动抓：页面里没抓到图（只有 toast、不会发 save）→ 别卡在拼多多页面，提示后自动回来
+                    if self.pddAutoCrawl && self.pddShowing {
+                        self.pddAutoFail("自动抓取：" + m + "（可点顶部「拼多多一键存图」手动看一眼）")
+                    }
+                }
                 return
             }
             if act == "save" {
@@ -944,6 +1049,14 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             saveIdentBatch(a)
         case "pddOpen":
             openPddBrowser(a)
+
+        // ---- 2.2.2 自动读剪贴板拼多多链接 → 自动抓图 ----
+        case "pddClip":
+            let cps = UIPasteboard.general.string ?? ""
+            let cup = MainViewController.extractPddUrl(cps)
+            js1("window.__pddClip && window.__pddClip(\(jsStr(cup)))")
+        case "pddAuto":
+            pddAutoStart(a)
 
         // ---- 2.2.1 应用内相册网格（PhotoLib）----
         case "phAsk":

@@ -247,6 +247,17 @@
     } catch (e) { }
   }
 
+  /* 2.2.2：原生自动模式（剪贴板读到拼多多链接 → 自动开商品页）调这个：商品页就直接开始采图，返回 "1"；不是商品页返回 "0" */
+  window.__pddAuto = function () {
+    try {
+      if (busy) return "1";
+      if (!ensureUI()) return "0";
+      if (!isGoodsPage()) return "0";
+      onSave();
+      return "1";
+    } catch (e) { return "0"; }
+  };
+
   /* 原生回话：更新按钮文字；done=true 时解锁 */
   window.__pddMsg = function (s, done) {
     try {

@@ -3339,6 +3339,8 @@ $("fi").addEventListener("change", async function (e) {
 /* ---------- 最近照片（应用内多选：少走系统选择器，快） ---------- */
 var PH = [], PHSEL = {}, PHTARGET = "single", PH_LIMIT = 300, PHSORT = "asc", PHDRAG = true, PH_HASMORE = true;
 var PHMAX = 8;   /* 一个商品最多 8 张主图：选满就不让再选 */
+/* 2.2.2 拼多多自动抓图：PDD_LAST＝最近一次从拼多多存回来的张数 {n,a(主图),b(详情图)}；PDD_DET_IDS＝同批抓回来的详情图 id（第 2 步自动勾）*/
+var PDD_LAST = null, PDD_DET_IDS = [], PDD_CUR_URL = "";
 function phSelMax() { return ((BULKMODE && BULKSIDE === "detail") || PHTARGET === "detail") ? DETMAX : PHMAX; }   /* 主图最多 8 张；详情图（批量或单品详情页单独传）最多 20 张 */
 /* ---------- 流水线：记住上次配完时的相册水位，拼多多存完图回来只勾这次新存的 ---------- */
 function phckKey() { return "mtgj_phck_" + (CFG.poi || ""); }
@@ -3366,10 +3368,20 @@ function phFreshReady() {
 }
 /* 自动勾选刚存的图（主图最多 8 张，详情图最多 20 张）；返回勾了几张 */
 function phAutoCap() { return ((BULKMODE && bkDetail()) || PHTARGET === "detail") ? DETMAX : 8; }
-function phAutoFresh(silent) {
-  var fr = phFreshReady();
-  if (!fr.length) return 0;
-  var cap = phAutoCap(), use = fr.slice(0, cap), over = fr.length - use.length;
+/* 2.2.2：拼多多一次抓回来的是「主图在前、详情图在后」存的（张数由原生 __pddBack 给）
+   主图步骤只勾前面的主图；详情图步骤只勾后面的详情图，别混着装 */
+function phAutoPick(fr) {
+  if (!fr || !fr.length) return [];
+  var cap = phAutoCap(), arr = fr;
+  var detTgt = (BULKMODE && bkDetail()) || PHTARGET === "detail";
+  if (PDD_LAST && PDD_LAST.n > 0) {
+    if (detTgt) { var b = Math.min(PDD_LAST.b || 0, fr.length); if (b > 0 && fr.length > b) arr = fr.slice(fr.length - b); }
+    else { var a0 = Math.min(PDD_LAST.a || 0, fr.length); if (a0 > 0 && fr.length > a0) arr = fr.slice(0, a0); }
+  }
+  return arr.slice(0, cap);
+}
+/* 把这几张图按顺序勾上，并滚到最底下让它们出现在眼前 */
+function phTickUse(use) {
   PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   use.forEach(function (p) { PHSEL[String(p.id)] = ++PHSEQ; });
   phPaint();
@@ -3384,8 +3396,31 @@ function phAutoFresh(silent) {
       } catch (e2) { }
     }, 40);
   } catch (e) { }
-  if (!silent) toast("刚存了 " + fr.length + " 张" + (over ? "，只勾前 " + cap + " 张（多 " + over + " 张没用上）" : "，已全部勾上"));
+}
+function phAutoFresh(silent) {
+  var fr = phFreshReady();
+  if (!fr.length) return 0;
+  var cap = phAutoCap(), use = phAutoPick(fr), over = fr.length - use.length;
+  phTickUse(use);
+  if (!silent) toast("刚存了 " + fr.length + " 张" + (over > 0 ? "，只勾了其中 " + use.length + " 张" + (PDD_LAST && PDD_LAST.n > 0 ? "（这一步只勾该传的）" : ("（多 " + over + " 张没用上）")) : "，已全部勾上"));
   return use.length;
+}
+/* 2.2.2：同一次从拼多多抓回来的详情图（主图那一步没用的），到详情图步骤自动勾上 */
+function preselectDetFresh(spu) {
+  try {
+    if (!PDD_DET_IDS || !PDD_DET_IDS.length) return 0;
+    var ids = PDD_DET_IDS.slice(); PDD_DET_IDS = [];
+    var n = 0, seen = {};
+    for (var i = 0; i < ids.length; i++) {
+      if (Object.keys(PHSEL).length >= DETMAX) break;
+      var k = String(ids[i]);
+      if (seen[k]) continue;
+      seen[k] = 1;
+      if (!phById(k)) continue;
+      PHSEL[k] = ++PHSEQ; n++;
+    }
+    return n;
+  } catch (e) { return 0; }
 }
 function phGrabFresh() {
   if (!phAutoFresh(false)) toast("这段时间没有新存的图 · 先去拼多多把图存下来，再回来点这个");
@@ -3410,16 +3445,25 @@ function pipelineResume() {
     if (!BULKQ[BULKQI]) return;
     phTopRefresh(80);                          /* 只补最新 80 张，比整表重读快得多 */
     var fr = phFreshReady();
-    if (!fr.length) { if (++tries < 3) setTimeout(step, 700); return; }
+    if (!fr.length) { if (++tries < 6) setTimeout(step, 700); return; }
     /* 用户自己改过选图（选了别的东西）就不抢；只有空着、或正好等于刚存的这批，才替他把图勾上 */
-    var want = fr.slice(0, phAutoCap()).map(function (p) { return String(p.id); }).join(",");
+    var pick = phAutoPick(fr);
+    var want = pick.map(function (p) { return String(p.id); }).join(",");
     var cur = phOrderList().map(String).join(",");
     if (cur && cur !== want) return;
     if (cur === want) return;                 /* 已经是这批了：不再反复弹提示 */
+    /* 2.2.2：同一次抓回来的详情图（fresh 里排在主图后面的）先记下，主图这一步点完切到详情图那步自动勾上 */
+    var _nDet = 0;
+    try {
+      if (PDD_LAST && PDD_LAST.a > 0 && PDD_LAST.b > 0 && fr.length > pick.length) {
+        var _dets = fr.slice(fr.length - Math.min(PDD_LAST.b, fr.length - pick.length));
+        PDD_DET_IDS = _dets.map(function (p) { return String(p.id); });
+        _nDet = PDD_DET_IDS.length;
+      }
+    } catch (eD) { }
     phAutoFresh(true);
-    var _pc = phAutoCap();
-    toast("已自动勾选你刚存的 " + Math.min(fr.length, _pc) + " 张" + (fr.length > _pc ? "（多 " + (fr.length - _pc) + " 张没用上，可自己换）" : "") +
-      " · 调好顺序、挑完图点「配下一个」，才会传这一组并识图下一个");
+    PDD_LAST = null;                          /* 这批刚存的已经用掉了 */
+    toast("已自动勾选你刚存的 " + pick.length + " 张" + (_nDet ? "（同批抓的 " + _nDet + " 张详情图先留着，点完「上传主图」下一步自动勾上）" : (fr.length > pick.length ? "（这批一共 " + fr.length + " 张，多了没用上，可自己换）" : "")) + " · 调好顺序、挑完图点「配下一个」，才会传这一组并识图下一个");
   }
   step();
 }
@@ -3525,6 +3569,47 @@ function pipeAutoIds() {
     });
   }
   return arr;
+}
+/* ---------- 2.2.2：点「批量配图」/ 商品页「加主图·加详情图」时，自动读剪贴板里的拼多多链接 → 自动抓主图+详情图存相册 ----------
+   （以前要自己点顶部「拼多多一键存图」、在网页里找商品点按钮；现在复制好拼多多链接直接点这几个入口就行，抓完自动回来把新图勾上） */
+var _PDDCLIP_CB = null, _PDDCLIP_T = 0, _PDDCLIP_TRIED = 0;
+function pddAutoOn() { return !!(N && N.platform === "ios" && N.pddClip && N.pddAuto); }
+/* 问原生存没存剪贴板里的拼多多链接（系统会弹一次「允许粘贴」）；cb(url)，没有就是 "" */
+function pddClipAsk(cb) {
+  if (!pddAutoOn()) { cb(""); return; }
+  _PDDCLIP_CB = cb;
+  try { clearTimeout(_PDDCLIP_T); } catch (e0) { }
+  _PDDCLIP_T = setTimeout(function () { if (_PDDCLIP_CB === cb) { _PDDCLIP_CB = null; cb(""); } }, 3000);
+  callNative("pddClip", "", "");
+}
+window.__pddClip = function (u) {
+  var cb = _PDDCLIP_CB; if (!cb) return;
+  _PDDCLIP_CB = null; try { clearTimeout(_PDDCLIP_T); } catch (e) { }
+  try { cb(String(u || "")); } catch (e2) { }
+};
+function pddAutoRecKey() { return "mtgj_pdd_auto_" + (CFG.poi || ""); }
+function pddAutoTry() {
+  try {
+    if (!pddAutoOn()) return;
+    var now0 = Date.now();
+    if (now0 - _PDDCLIP_TRIED < 2500) return;      /* 同一次点开（startSingle → openPh）只问一次 */
+    _PDDCLIP_TRIED = now0;
+    pddClipAsk(function (u) {
+      if (!u) return;
+      var last = {}; try { last = JSON.parse(localStorage.getItem(pddAutoRecKey()) || "{}") || {}; } catch (e) { last = {}; }
+      var ago = Date.now() - (last.t || 0);
+      if (last.u === u && ago >= 0 && ago < 10 * 60 * 1000) {
+        toast("剪贴板里这个拼多多链接 " + Math.max(1, Math.round(ago / 60000)) + " 分钟前刚自动抓过（图在相册最前面）· 想再抓一次点商品页那个「拼多多一键存图」");
+        return;
+      }
+      /* 记下“抓之前相册最新一张”的水位：抓完回来比它新的就是这次存的（每次开抓都重新落水位，之前没用上的旧图不算这次的） */
+      try { setPhck(phMaxMs()); } catch (e1) { }
+      PDD_LAST = null; PDD_DET_IDS = [];
+      PDD_CUR_URL = u;
+      toast("读到剪贴板里的拼多多链接 → 自动去抓主图+详情图（不用操作，抓完自动回来）");
+      callNative("pddAuto", u, "");
+    });
+  } catch (e) { }
 }
 /* 唯一的批量入口：一个按钮管主图 + 详情图
    流程：第 1 步选主图 →「上传主图」后不跳转，自动进第 2 步选详情图（同个商品）→「上传详情图并下一个」才到下一个商品。
@@ -3678,6 +3763,8 @@ function openPh(kind) {
     refreshBulkHead();
     refreshPipeBtn();
   }
+  /* 2.2.2：批量配图 / 单品加主图·加详情图 这几个入口 → 自动看剪贴板有没有拼多多链接，有就自动去抓图 */
+  if (PHTARGET === "bulk" || PHTARGET === "main" || PHTARGET === "mainraw" || PHTARGET === "detail") { try { pddAutoTry(); } catch (eP) { } }
 }
 function closePh() {
   /* 正在「只改这一组」时直接从 X 关掉：把流水线队列还原，别把原进度丢了 */
@@ -4482,12 +4569,16 @@ function bulkDoneGroup(auto) {
     /* 第 1 步主图完成：不跳转、不进下一个商品，直接切到同商品的第 2 步详情图 */
     BULKSIDE = "detail";
     preselectSide(spu, "detail");
+    /* 2.2.2：同一次从拼多多自动抓回来的详情图，这一步直接勾好 */
+    var _ndet = preselectDetFresh(spu);
     savePipeState();
     phPaint(); refreshBulkHead();
-    toast("主图 " + its.length + " 张已提交（后台在传）；不跳转，接着选详情图，选好点「上传详情图并下一个」");
+    if (_ndet) toast("主图 " + its.length + " 张已提交（后台在传）；同批抓的 " + _ndet + " 张详情图已自动勾好，看一眼点「上传详情图并下一个」");
+    else toast("主图 " + its.length + " 张已提交（后台在传）；不跳转，接着选详情图，选好点「上传详情图并下一个」");
     return;
   }
   /* 第 2 步详情图完成：才进下一个商品 */
+  PDD_DET_IDS = [];
   BULKSIDE = "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   BULKQI++;
   if (BULKQI >= BULKQ.length) return bulkFinish();
@@ -4516,11 +4607,14 @@ function bulkSkipSide() {
   if (!det) {
     if (upStatusOf(spu) !== "uploaded") { markSkip(spu); BULKSTAT[statKey(spu, "main")] = "skip"; delete BULKERR[statKey(spu, "main")]; }
     BULKSIDE = "detail"; preselectSide(spu, "detail");
+    var _nds = preselectDetFresh(spu);
     savePipeState(); phPaint(); refreshBulkHead();
-    toast("主图已标「跳过」；接着选详情图（不想要就点「不传详情图，下一个」）");
+    if (_nds) toast("主图已标「跳过」；同批抓的 " + _nds + " 张详情图已自动勾好，点「上传详情图并下一个」");
+    else toast("主图已标「跳过」；接着选详情图（不想要就点「不传详情图，下一个」）");
     return;
   }
   if (dupStatusOf(spu) !== "uploaded") { markDSkip(spu); BULKSTAT[statKey(spu, "detail")] = "skip"; delete BULKERR[statKey(spu, "detail")]; }
+  PDD_DET_IDS = [];
   BULKSIDE = "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   BULKQI++;
   if (BULKQI >= BULKQ.length) return bulkFinish();
@@ -4548,6 +4642,7 @@ function bulkSkip(noJump) {
   if (dupStatusOf(spu) !== "uploaded") { markDSkip(spu); BULKSTAT[statKey(spu, "detail")] = "skip"; delete BULKERR[statKey(spu, "detail")]; }
   if (wasUp) toast("这个商品主图以前已经上传过，按「已上传」算，不会进跳过");
   setPhck(phMaxMs());
+  PDD_DET_IDS = [];
   BULKSIDE = "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   BULKQI++;
   if (BULKQI >= BULKQ.length) return bulkFinish();
@@ -5397,6 +5492,11 @@ function phDone() {
   if (BULKMODE) return bulkDoneGroup();
   if (!ids.length) return toast("先点几张图");
   var list = ids.map(phById).filter(function (x) { return !!x; });
+  /* 2.2.2：单品加图也会自动勾“刚抓的图”，选好提交后把水位推到这几张里最新的那张，下次别再把它当新图 */
+  try {
+    var mxms = 0; list.forEach(function (p) { if ((p.ms || 0) > mxms) mxms = p.ms || 0; });
+    if (mxms > getPhck()) setPhck(mxms);
+  } catch (eW) { }
   closePh();
   if (isMainKind(PHTARGET)) return uploadEntries(PHTARGET, list, PHTARGET === "main");
   if (PHTARGET === "detail") return uploadEntries("detail", list, false);
@@ -6652,13 +6752,45 @@ async function runBulk(kind) {
 /* ---------- 拼多多网页版一键存图（iOS 2.2.0）：内置浏览器 + 商品页里浮「一键存主图+详情图」按钮 ---------- */
 function pddLinkSave() {
   if (!(N && N.platform === "ios" && N.pddOpen)) { toast("拼多多一键存图只在 iPad 版能用"); return; }
+  PDD_LAST = null; PDD_DET_IDS = []; PDD_CUR_URL = "";
   toast("正在打开拼多多网页版…（剪贴板里有拼多多链接就直接打开那个商品；没有就打开首页）");
   callNative("pddOpen", "", "");
 }
-/* 从拼多多网页版点「关闭」回来：刷新相册 + 流水线自动勾新图 */
+/* 2.2.2：单品加图（商品页「加主图 / 加详情图」）从拼多多自动抓完回来：新图顶到最前，只勾该要的那一段（主图/详情图） */
+function pddBackSingle(n) {
+  if (BULKMODE) return;
+  if (PHTARGET !== "main" && PHTARGET !== "mainraw" && PHTARGET !== "detail") return;
+  var s = $("phSheet"); if (!s || String(s.className).indexOf("on") < 0) return;
+  if (!(n > 0)) { try { phTopRefresh(80); } catch (e0) { } return; }
+  var tries = 0;
+  (function step() {
+    if (BULKMODE) return;
+    if (PHTARGET !== "main" && PHTARGET !== "mainraw" && PHTARGET !== "detail") return;
+    phTopRefresh(80);
+    var fr = phFreshReady();
+    if (!fr.length) { if (++tries < 6) setTimeout(step, 600); return; }
+    var pick = phAutoPick(fr);
+    if (!pick.length) return;
+    var want = pick.map(function (p) { return String(p.id); }).join(",");
+    var cur = phOrderList().map(String).join(",");
+    if (cur && cur !== want) return;                 /* 用户自己改过选图：不抢 */
+    if (cur === want) { PDD_LAST = null; return; }
+    phTickUse(pick);
+    PDD_LAST = null;
+    toast("已自动勾选刚抓的 " + pick.length + " 张" + (PHTARGET === "detail" ? "详情图" : "主图") + " · 看一眼没问题点下面「加到已选」");
+  })();
+}
+/* 从拼多多网页版回来（手动关闭 / 自动抓完自动回来）：刷新相册 + 流水线自动勾新图 */
 window.__pddBack = function (n, a, b) {
+  n = parseInt(n, 10) || 0; a = parseInt(a, 10) || 0; b = parseInt(b, 10) || 0;
+  if (n > 0) {
+    PDD_LAST = { n: n, a: a, b: b, t: Date.now() };
+    if (PDD_CUR_URL) { try { localStorage.setItem(pddAutoRecKey(), JSON.stringify({ u: PDD_CUR_URL, t: Date.now() })); } catch (eR) { } }
+  }
+  PDD_CUR_URL = "";
   try { window.__resume(); } catch (e) { }
   if (n > 0) toast("已回来：刚存了 " + n + " 张（主图 " + a + " + 详情图 " + b + "），新图会自动勾上");
+  try { pddBackSingle(n); } catch (e1) { }
 };
 
 /* ---------- 复制名 / 复制UPC / 拼多多 ---------- */

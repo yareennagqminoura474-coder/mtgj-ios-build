@@ -22,6 +22,16 @@ final class PhotoLib {
     private var scanAgain = false
     private var asking = false
     private var pushedSig = ""
+    // 2.2.2：扫完一次相册 +1（自动抓图存完：等它涨了说明新图已经进列表，再关拼多多窗口回去）；busyScan＝正在扫
+    private var scanGenCount = 0
+    var scanGen: Int {
+        lock.lock(); defer { lock.unlock() }
+        return scanGenCount
+    }
+    var busyScan: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return scanning
+    }
 
     var port: UInt16 = 0
     /// 原生把最新列表推给页面：json（__IOS_PH）、perm（1=要授权）、limited（1=部分授权）
@@ -104,6 +114,7 @@ final class PhotoLib {
                 s.itemsJson = "[]"
                 s.scanning = false
                 s.lastScan = Date().timeIntervalSince1970
+                s.scanGenCount += 1
                 s.lock.unlock()
                 s.pushToJS()
                 return
@@ -142,6 +153,7 @@ final class PhotoLib {
             s.itemsJson = json
             s.scanning = false
             s.lastScan = Date().timeIntervalSince1970
+            s.scanGenCount += 1
             let ag = s.scanAgain
             s.scanAgain = false
             s.lock.unlock()

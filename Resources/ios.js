@@ -271,6 +271,9 @@
     shareLast: function () { post('shareLast', '', ''); },
     openPdd: function (kw) { post('openPdd', kw, ''); return '1'; },
     pddOpen: function (u) { post('pddOpen', u || '', ''); return '1'; },
+    /* 2.2.2：自动读剪贴板里的拼多多链接（原生回 window.__pddClip(url)）；pddAuto=自动开商品页抓图 */
+    pddClip: function () { post('pddClip', '', ''); return '1'; },
+    pddAuto: function (u) { post('pddAuto', u || '', ''); return '1'; },
     pddImg: function (url, id) { post('pddImg', url, id || ''); },
     pddFile: function (p, id) { post('pddFile', p, id || ''); },
     identSaveBatch: function (j, b) { post('identSaveBatch', j || '[]', ''); return '1'; },
