@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.1.4 · 修商品详情页上传照片写入失败（「商品图片ssrf安全校验」：截图/选图上传后图片地址两头多了一对引号，写进美团被判非法图片地址；现在拆回纯地址，拖动排序保存时也还原成美团原始 http 地址，和安卓 5.89 提交的一致）"
+    static let VER = "iOS 2.2.0 · 新增拼多多一键存图：商品页里浮一个按钮，一键把主图+详情图全存相册（自动读剪贴板链接、自动往下翻采集）""
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -16,6 +16,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     static let ELE_HOME = "https://nr.ele.me/app/eleme-nr-bfe-newretail/common-next#/pc/storeCommodityManagementPc/"
     static let ELE_UPLOAD = "https://item.kunlun.alibaba-inc.com/pic/upload"
     static let UA_PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    // 2.2.0 拼多多网页版（内置浏览器）用 iPhone 的 Safari UA，拼多多才会给手机版网页
+    static let UA_MOB = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
     // 用户实测：iPad 上用 QQ 浏览器切「iPad UA」才能进商家后台；Android/桌面 UA 都会落到无权限页
     static let UA = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
@@ -44,6 +46,14 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     var eleTitle: UILabel!
     var eleShowing = false
     var eleLastUrl = ""
+    // ---- 2.2.0 拼多多网页版：内置浏览器 + 页面里浮「一键存主图+详情图」按钮 ----
+    var wvP: WKWebView!
+    var pddBar: UIView!
+    var pddTitle: UILabel!
+    var pddShowing = false
+    var pddSavedTotal = 0
+    var pddSavedMain = 0
+    var pddSavedDetail = 0
     var loginBar: UIView!
     var loginTitle: UILabel!
     var toastLabel: UILabel?
@@ -81,6 +91,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         buildWebViews()
         buildLoginBar()
         buildEleBar()
+        buildPddBar()
         if localPort > 0, let u = URL(string: "http://127.0.0.1:\(localPort)/app.html") {
             wv1.load(URLRequest(url: u))
         } else {
@@ -115,6 +126,12 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             wvE.frame = CGRect(x: 0, y: 52, width: view.bounds.width, height: view.bounds.height - 52)
         } else {
             wvE.frame = view.bounds
+        }
+        pddBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 52)
+        if pddShowing {
+            wvP.frame = CGRect(x: 0, y: 52, width: view.bounds.width, height: view.bounds.height - 52)
+        } else {
+            wvP.frame = view.bounds
         }
     }
 
@@ -181,6 +198,34 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         wvE.navigationDelegate = self
         wvE.alpha = 0
         view.insertSubview(wvE, at: 1)
+
+        // 第四个 WKWebView：拼多多网页版（点「拼多多一键存图」时盖到最上面；平时 alpha=0 藏着）
+        // 页面里注入 pdd.js：商品页右下角浮「一键存主图+详情图」，点了把图片清单 postMessage 给原生，原生存相册
+        let c4 = WKWebViewConfiguration()
+        let uc4 = WKUserContentController()
+        uc4.add(self, name: "pddj")
+        let uaJS4 = """
+        (function(){try{
+        var ua = \(jsStr(MainViewController.UA_MOB));
+        Object.defineProperty(navigator,'userAgent',{get:function(){return ua;},configurable:true});
+        }catch(e){}})();
+        """
+        let pddPrelude = """
+        window.PDDJ = { post: function (o) { try { window.webkit.messageHandlers.pddj.postMessage(o); } catch (e) { } } };
+        """
+        uc4.addUserScript(WKUserScript(source: uaJS4, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        uc4.addUserScript(WKUserScript(source: pddPrelude, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if let pj = loadAsset("pdd.js") {
+            uc4.addUserScript(WKUserScript(source: pj, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        c4.userContentController = uc4
+        c4.websiteDataStore = WKWebsiteDataStore.default()
+        wvP = WKWebView(frame: view.bounds, configuration: c4)
+        wvP.customUserAgent = MainViewController.UA_MOB
+        wvP.navigationDelegate = self
+        wvP.uiDelegate = self
+        wvP.alpha = 0
+        view.insertSubview(wvP, at: 2)
     }
 
     func buildLoginBar() {
@@ -484,10 +529,215 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         }
     }
 
+    // MARK: - 2.2.0 拼多多网页版（内置浏览器 + 一键存主图/详情图）
+
+    func buildPddBar() {
+        pddBar = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 52))
+        pddBar.backgroundColor = .white
+        pddBar.isHidden = true
+        pddBar.autoresizingMask = [.flexibleWidth]
+        let back = UIButton(type: .system)
+        back.setTitle("‹ 关闭", for: .normal)
+        back.frame = CGRect(x: 10, y: 10, width: 80, height: 34)
+        back.addTarget(self, action: #selector(tapPddClose), for: .touchUpInside)
+        pddBar.addSubview(back)
+        let paste = UIButton(type: .system)
+        paste.setTitle("粘贴链接打开", for: .normal)
+        paste.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        paste.setTitleColor(UIColor(red: 0.88, green: 0.18, blue: 0.14, alpha: 1), for: .normal)
+        paste.backgroundColor = UIColor(red: 1, green: 0.94, blue: 0.93, alpha: 1)
+        paste.layer.cornerRadius = 8
+        paste.frame = CGRect(x: view.bounds.width - 124, y: 9, width: 114, height: 34)
+        paste.autoresizingMask = [.flexibleLeftMargin]
+        paste.addTarget(self, action: #selector(tapPddPaste), for: .touchUpInside)
+        pddBar.addSubview(paste)
+        pddTitle = UILabel(frame: CGRect(x: 96, y: 10, width: view.bounds.width - 236, height: 34))
+        pddTitle.text = "拼多多（登录一次以后直接用）"
+        pddTitle.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+        pddTitle.textAlignment = .center
+        pddTitle.autoresizingMask = [.flexibleWidth]
+        pddBar.addSubview(pddTitle)
+        view.addSubview(pddBar)
+    }
+
+    @objc func tapPddClose() { hidePddFrame() }
+
+    @objc func tapPddPaste() {
+        let s = UIPasteboard.general.string ?? ""
+        let u = MainViewController.extractPddUrl(s)
+        if !u.isEmpty, let url = URL(string: u) {
+            pddTitle.text = "正在打开…"
+            wvP.load(URLRequest(url: url))
+        } else {
+            toast("剪贴板里没看到拼多多链接（先把商品链接复制下来再点）")
+        }
+    }
+
+    /// 从一段文字里挑出拼多多链接（yangkeduo / pinduoduo）
+    static func extractPddUrl(_ s: String) -> String {
+        guard !s.isEmpty, let re = try? NSRegularExpression(pattern: "https?://[^\\s\"'<>，。！？、；：）（【】]+", options: []) else { return "" }
+        let ns = s as NSString
+        for m in re.matches(in: s, options: [], range: NSRange(location: 0, length: ns.length)) {
+            let link = ns.substring(with: m.range)
+            let low = link.lowercased()
+            if low.contains("yangkeduo") || low.contains("pinduoduo") { return link }
+        }
+        return ""
+    }
+
+    /// 打开拼多多网页版：raw 是链接（可空）；空时自动读剪贴板里的拼多多链接，没有就开首页
+    func openPddBrowser(_ raw: String) {
+        var u = MainViewController.extractPddUrl(raw)
+        if u.isEmpty, let s = UIPasteboard.general.string { u = MainViewController.extractPddUrl(s) }
+        if u.isEmpty { u = "https://mobile.yangkeduo.com/" }
+        showPddFrame(u)
+    }
+
+    func showPddFrame(_ u: String) {
+        pddShowing = true
+        pddSavedTotal = 0; pddSavedMain = 0; pddSavedDetail = 0
+        pddBar.isHidden = false
+        pddTitle.text = "拼多多（登录一次以后直接用）"
+        wvP.alpha = 1
+        wvP.frame = CGRect(x: 0, y: 52, width: view.bounds.width, height: view.bounds.height - 52)
+        view.bringSubviewToFront(wvP)
+        view.bringSubviewToFront(pddBar)
+        if let url = URL(string: u) {
+            wvP.load(URLRequest(url: url))
+        } else if wvP.url == nil, let home = URL(string: "https://mobile.yangkeduo.com/") {
+            wvP.load(URLRequest(url: home))
+        }
+    }
+
+    func hidePddFrame() {
+        pddShowing = false
+        pddBar.isHidden = true
+        wvP.alpha = 0
+        wvP.frame = view.bounds
+        let n = pddSavedTotal, a = pddSavedMain, b = pddSavedDetail
+        pddSavedTotal = 0; pddSavedMain = 0; pddSavedDetail = 0
+        js1("window.__pddBack && window.__pddBack(\(n),\(a),\(b))")
+    }
+
+    /// 页面按了「一键存主图+详情图」：原生下载全部图片 → 按顺序一张张存相册（顺序＝主图在前、详情图在后）
+    func pddSaveAll(_ json: String) {
+        guard let d = json.data(using: .utf8),
+              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
+            pddMsg("没读到图片清单，再点一次", done: true)
+            return
+        }
+        let mains = (o["mains"] as? [String]) ?? []
+        let details = (o["details"] as? [String]) ?? []
+        var urls: [String] = []
+        var seen = Set<String>()
+        for u in mains + details {
+            var x = u.trimmingCharacters(in: .whitespacesAndNewlines)
+            if x.isEmpty { continue }
+            if x.hasPrefix("http://") { x = "https://" + x.dropFirst(7) }
+            if seen.contains(x) { continue }
+            seen.insert(x)
+            urls.append(x)
+        }
+        if urls.isEmpty {
+            pddMsg("没抓到图", done: true)
+            toast("没抓到图：如果是登录页，先登录拼多多；如果是商品页，往下滑一下再点")
+            return
+        }
+        let nMain = mains.count
+        pddMsg("正在下载 \(urls.count) 张…", done: false)
+        toast("拼多多：下载 \(urls.count) 张（主图 \(mains.count) + 详情图 \(details.count)）…")
+        let lock = NSLock()
+        let sem = DispatchSemaphore(value: 4)
+        let group = DispatchGroup()
+        var slots = [UIImage?](repeating: nil, count: urls.count)
+        for (i, us) in urls.enumerated() {
+            guard let u = URL(string: us) else { continue }
+            sem.wait()
+            group.enter()
+            var req = URLRequest(url: u, timeoutInterval: 30)
+            req.setValue(MainViewController.UA_MOB, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://mobile.yangkeduo.com/", forHTTPHeaderField: "Referer")
+            req.setValue("image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+            URLSession.shared.dataTask(with: req) { data, _, _ in
+                if let d0 = data, let im = UIImage(data: d0) {
+                    lock.lock(); slots[i] = im; lock.unlock()
+                }
+                sem.signal()
+                group.leave()
+            }.resume()
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let s2 = self else { return }
+            var imgs: [UIImage] = []
+            var keptMain = 0
+            for (i, im) in slots.enumerated() {
+                if let im = im {
+                    imgs.append(im)
+                    if i < nMain { keptMain += 1 }
+                }
+            }
+            if imgs.isEmpty {
+                s2.pddMsg("图片都没下载下来，检查网络再点", done: true)
+                s2.toast("拼多多的图都没下载下来，检查网络后再点一次")
+                return
+            }
+            s2.pddMsg("正在存进相册（\(imgs.count) 张）…", done: false)
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { st in
+                guard st == .authorized || st == .limited else {
+                    DispatchQueue.main.async {
+                        s2.pddMsg("没给相册权限", done: true)
+                        s2.toast("没给相册权限：设置 → 隐私与安全性 → 照片 → 允许添加照片")
+                    }
+                    return
+                }
+                s2.pddSaveSeq(imgs: imgs, idx: 0, okCount: 0) { cnt in
+                    DispatchQueue.main.async {
+                        if cnt <= 0 {
+                            s2.pddMsg("存相册失败", done: true)
+                            s2.toast("存相册失败：请到 设置 → 隐私与安全性 → 照片 里允许添加照片")
+                            return
+                        }
+                        let nm = min(cnt, keptMain)
+                        let nd = max(0, cnt - nm)
+                        s2.pddSavedTotal += cnt
+                        s2.pddSavedMain += nm
+                        s2.pddSavedDetail += nd
+                        let msg = "已存 \(cnt) 张（主图 \(nm) + 详情图 \(nd)）"
+                        s2.pddMsg(msg + " ✓ 点左上「‹ 关闭」回去", done: true)
+                        s2.toast(msg + "到相册，点左上「‹ 关闭」回流水线，新图会自动勾上")
+                    }
+                }
+            }
+        }
+    }
+
+    /// 一张一张存（保证相册里保存先后＝主图→详情图，流水线勾图顺序不乱）
+    func pddSaveSeq(imgs: [UIImage], idx: Int, okCount: Int, done: @escaping (Int) -> Void) {
+        if idx >= imgs.count { done(okCount); return }
+        PHPhotoLibrary.shared().performChanges({
+            PHAssetChangeRequest.creationRequestForAsset(from: imgs[idx])
+        }) { [weak self] ok, _ in
+            self?.pddSaveSeq(imgs: imgs, idx: idx + 1, okCount: okCount + (ok ? 1 : 0), done: done)
+        }
+    }
+
+    func pddMsg(_ s: String, done: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let s0 = self else { return }
+            s0.wvP.evaluateJavaScript("window.__pddMsg && window.__pddMsg(\(s0.jsStr(s)), \(done ? "true" : "false"))", completionHandler: nil)
+        }
+    }
+
     // MARK: - 网页回调
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if webView == wvE { eleLastUrl = webView.url?.absoluteString ?? ""; return }
+        if webView == wvP {
+            if let t = webView.title, !t.isEmpty {
+                pddTitle?.text = t.count > 16 ? String(t.prefix(16)) + "…" : t
+            }
+            return
+        }
         guard webView == wv2 else { return }
         let u = webView.url?.absoluteString ?? ""
         if u.contains("login") {
@@ -500,6 +750,24 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             ensurePoiCookieThenInject()
         }
         pushState()
+    }
+
+    /// 拼多多网页版：拦掉 pinduoduo:// 这类「唤起App」的跳转；target=_blank 的链接就在本页打开
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if webView === wvP, let u = navigationAction.request.url {
+            let sc = (u.scheme ?? "").lowercased()
+            if !sc.isEmpty && sc != "http" && sc != "https" && sc != "about" && sc != "data" && sc != "blob" {
+                decisionHandler(.cancel)
+                if sc == "pinduoduo" || sc == "pdd" { toast("这是「打开拼多多App」的按钮，在网页里不用点它") }
+                return
+            }
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if webView === wvP, let u = navigationAction.request.url { webView.load(URLRequest(url: u)) }
+        return nil
     }
 
     func scheduleErrorReloadIfNeeded(_ u: String) {
@@ -557,6 +825,21 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             let ok = (d["ok"] as? String) ?? "0"
             let payload = (d["payload"] as? String) ?? ""
             DispatchQueue.main.async { self.js1("window.__eleRes && window.__eleRes(\(self.jsStr(id)),\(self.jsStr(ok)),\(self.jsStr(payload)))") }
+            return
+        }
+        if message.name == "pddj" {
+            guard let d = message.body as? [String: Any], let act = d["act"] as? String else { return }
+            if act == "close" { DispatchQueue.main.async { self.hidePddFrame() }; return }
+            if act == "toast" {
+                let m = (d["msg"] as? String) ?? ""
+                DispatchQueue.main.async { self.toast(m) }
+                return
+            }
+            if act == "save" {
+                let payload = (d["payload"] as? String) ?? ""
+                DispatchQueue.main.async { self.pddSaveAll(payload) }
+                return
+            }
             return
         }
         if message.name == "mtgj2" {
@@ -641,6 +924,8 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             identifyFile(a)
         case "identSaveBatch":
             saveIdentBatch(a)
+        case "pddOpen":
+            openPddBrowser(a)
 
         // ---- 搬运店铺：淘宝闪购窗口 ----
         case "eleShow":

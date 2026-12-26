@@ -233,6 +233,9 @@ body.split #phBulkT{font-size:14px}
       <button class="btn ghost" onclick="exportCsv()" style="margin:0">导出清单 CSV</button>
       <button class="btn ghost" id="pModeBtn" onclick="togglePMode()" style="margin:0">批量模式：关</button>
     </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" id="pddSaveBtn" style="margin:0;color:#e02e24;border-color:#ffd0cd;background:#fff7f6;font-weight:700" onclick="pddLinkSave()">拼多多一键存图：主图 + 详情图（不用粘贴链接）</button>
+    </div>
     <div class="mt" id="expT"></div>
     <div class="mt" id="cnt">还没拉商品</div>
     <div class="pbar hide" id="pBar">
@@ -6632,6 +6635,18 @@ async function runBulk(kind) {
   BULKRUN = false;
   renderList(); renderBatchList();
 }
+
+/* ---------- 拼多多网页版一键存图（iOS 2.2.0）：内置浏览器 + 商品页里浮「一键存主图+详情图」按钮 ---------- */
+function pddLinkSave() {
+  if (!(N && N.platform === "ios" && N.pddOpen)) { toast("拼多多一键存图只在 iPad 版能用"); return; }
+  toast("正在打开拼多多网页版…（剪贴板里有拼多多链接就直接打开那个商品；没有就打开首页）");
+  callNative("pddOpen", "", "");
+}
+/* 从拼多多网页版点「关闭」回来：刷新相册 + 流水线自动勾新图 */
+window.__pddBack = function (n, a, b) {
+  try { window.__resume(); } catch (e) { }
+  if (n > 0) toast("已回来：刚存了 " + n + " 张（主图 " + a + " + 详情图 " + b + "），新图会自动勾上");
+};
 
 /* ---------- 复制名 / 复制UPC / 拼多多 ---------- */
 function copyVal(v, tip) {

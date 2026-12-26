@@ -294,6 +294,7 @@
     saveCsvDownload: function (name, text) { post('saveCsvDownload', name, text); return '已存到「文件」'; },
     shareLast: function () { post('shareLast', '', ''); },
     openPdd: function (kw) { post('openPdd', kw, ''); return '1'; },
+    pddOpen: function (u) { post('pddOpen', u || '', ''); return '1'; },
     pddImg: function (url, id) { post('pddImg', url, id || ''); },
     pddFile: function (p, id) { post('pddFile', p, id || ''); },
     identSaveBatch: function (j, b) { post('identSaveBatch', j || '[]', ''); return '1'; },
