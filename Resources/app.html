@@ -268,6 +268,10 @@ body.split #phBulkT{font-size:14px}
       <div class="row" style="margin:6px 0 0">
         <button class="big" style="margin:0;background:#a3193c;color:#fff;font-weight:700" onclick="startSingle()">批量配图 / 上传（主图 + 详情图）</button>
       </div>
+      <div class="row" style="margin:6px 0 0">
+        <button class="big" id="btnSoloMain" style="margin:0;padding:13px 4px;font-size:14px;background:#2b6cf6;color:#fff;font-weight:700" onclick="startSolo('main')" title="一个个商品只选主图、只传主图（最多 8 张，按需套框），传完直接跳下一个，详情图不动">批量只上传主图</button>
+        <button class="big" id="btnSoloDetail" style="margin:0;padding:13px 4px;font-size:14px;background:#0e8a4f;color:#fff;font-weight:700" onclick="startSolo('detail')" title="一个个商品只选详情图、只传详情图（最多 20 张，不套框），传完直接跳下一个，主图不动">批量只上传详情图</button>
+      </div>
     </div>
     <div class="prog hide" id="pgWrap"><i id="pg"></i></div>
     <div class="pbox hide" id="pBulkCard">
@@ -275,7 +279,7 @@ body.split #phBulkT{font-size:14px}
       <div class="row" style="margin:4px 0 2px">
         <span class="mt" id="bkHint" style="margin:0 0 0 4px"></span>
       </div>
-      <div class="mt" style="margin:4px 0 6px">就这一个入口：点上面「批量配图 / 上传」——每个商品先选<b>主图</b>（最多 8 张，按需套框），点「上传主图」后<b>不跳转</b>，接着选<b>详情图</b>（最多 20 张，不套框，宽≥640、高≤960、单张≤2M），详情图也点上传后才跳到下一个商品。也可以只传主图、只传详情图。主图和详情图各自记「未上传 / 已上传 / 跳过」；主图备份在「无框原图」，详情图备份在「无框详情图」，彻底分开。</div>
+      <div class="mt" style="margin:4px 0 6px">就这一个入口：点上面「批量配图 / 上传」——每个商品先选<b>主图</b>（最多 8 张，按需套框），点「上传主图」后<b>不跳转</b>，接着选<b>详情图</b>（最多 20 张，不套框，宽≥640、高≤960、单张≤2M），详情图也点上传后才跳到下一个商品。只想补<b>主图</b>就点蓝色「批量只上传主图」、只想补<b>详情图</b>就点绿色「批量只上传详情图」——一个个商品只选那一侧的图，传完直接跳下一个，另一侧不动。主图和详情图各自记「未上传 / 已上传 / 跳过」；主图备份在「无框原图」，详情图备份在「无框详情图」，彻底分开。</div>
       <div class="row" style="margin:0">
         <button class="mini" id="bulkFrameBtn" onclick="toggleBulkFrame()">批量上传时套框：开</button>
         <button class="mini" onclick="bulkFromLib()">商品库一键配图</button>
@@ -821,7 +825,7 @@ body.split #phBulkT{font-size:14px}
     </div>
     <div class="row" style="margin-top:6px">
       <button class="mini" id="phSideBtn" onclick="bulkSkipSide()" style="color:#a3193c;font-weight:700">不传主图，选详情图</button>
-      <button class="mini" onclick="bulkSkip()">跳过整个商品</button>
+      <button class="mini" id="phSkipBtn" onclick="bulkSkip()">跳过整个商品</button>
       <button class="mini" id="phBackSideBtn" onclick="bulkBackSide()" style="display:none">回选主图</button>
       <button class="mini" onclick="bulkPrev()">回上一个</button>
       <button class="mini" onclick="phClear()">取消选图</button>
@@ -864,6 +868,8 @@ var BULKQ = [], BULKQI = 0, BULKGRP = {}, BULKDGRP = {}, BULKMODE = false, BULKS
 var BULKSTAT = {}, BULKERR = {};   /* 每边状态：uploaded 已上传 / skip 跳过没找到图 / fail 上传失败 / none 没配图 / ready 配好待传 / uploading / full */
 var BULKFAIL = {};                 /* 上传失败清单：key=side|spu -> {spu,side,msg,t,grp:[...]}，存本地 */
 /* 批量只有一条流水线：主图/详情图各自的状态/分组，在同一个商品里分两步做完（BULKSIDE 标记相册当前在选哪一边） */
+/* BULKSOLO：""=两步流水线（主图→详情图）；"main"=批量只上传主图；"detail"=批量只上传详情图（单向：只选/只传那一侧，传完直接下一个） */
+var BULKSOLO = "";
 var BKIND = "main";
 var BSTASH = { main: null, detail: null };
 var DUPSTAT = {}, DUPWHEN = {};
@@ -3488,6 +3494,7 @@ function savePipeState(kind) {
     }
     localStorage.setItem(k, JSON.stringify({
       t: Date.now(), q: BULKQ.slice(0, 600), qi: BULKQI, g: pack(BULKGRP), dg: pack(BULKDGRP), side: BULKSIDE,
+      solo: BULKSOLO || "",
       album: String(($("phSheet") || {}).className || "").indexOf("on") >= 0 ? 1 : 0
     }));
   } catch (e) { }
@@ -3513,6 +3520,8 @@ function restorePipeState() {
     BULKGRP = best.g || {};
     BULKDGRP = best.dg || {};
     BULKSIDE = (best.side === "detail" || bestKind === "detail") ? "detail" : "main";
+    BULKSOLO = (best.solo === "main" || best.solo === "detail") ? best.solo : "";
+    if (BULKSOLO) BULKSIDE = BULKSOLO;     /* 只传主图/只传详情图的单向流水线：当前步骤固定是那一侧 */
     BKIND = "main";
     BULKMODE = true;
     window.__pipeWasOpen = best.album ? 1 : 0;
@@ -3621,8 +3630,8 @@ function startSingle() {
   refreshPipeBtn();
   BIDX = {}; HEADSPU = ""; BULKONE = null; BKIND = "main";
   var ids = selectedIds();
-  /* 断点恢复：没重新勾商品、上次的队列还在 → 保留已有分组直接从当前商品/当前步骤接着配 */
-  if (!ids.length && BULKMODE && BULKQ.length) {
+  /* 断点恢复：没重新勾商品、上次的队列还在 → 保留已有分组直接从当前商品/当前步骤接着配（只传主图/详情图的单向队列不走这里，要让 startSolo 接着） */
+  if (!ids.length && BULKMODE && BULKQ.length && !BULKSOLO) {
     if (BULKSIDE !== "detail") BULKSIDE = "main";
     BULKMODE = true;
     prefetchCovers(BULKQI, 3);
@@ -3649,10 +3658,72 @@ function startSingle() {
       if (!(mainUpState(BULKQ[q]) === "uploaded" && detUpState(BULKQ[q]) === "uploaded")) { BULKQI = q; break; }
     }
     toast("没勾商品：按当前筛选自动排了 " + BULKQ.length + " 个，从第 " + (BULKQI + 1) + " 个开始");
-  } else if (!BULKMODE || BULKQ.join(",") !== ids.join(",")) {
+  } else if (!BULKMODE || BULKSOLO || BULKQ.join(",") !== ids.join(",")) {
     BULKQ = ids.slice(); BULKQI = 0; BULKGRP = {}; BULKDGRP = {};
   }
-  BULKSTAT = {}; BULKERR = {}; BULKSIDE = "main"; BULKMODE = true;
+  BULKSTAT = {}; BULKERR = {}; BULKSOLO = ""; BULKSIDE = "main"; BULKMODE = true;
+  prefetchCovers(BULKQI, 3);
+  openPh("bulk");
+  if (BULKMODE) setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 250);
+}
+/* ---------- 批量只上传主图 / 批量只上传详情图（单向流水线） ----------
+   只选、只传这一侧：选好点「上传主图并下一个」/「上传详情图并下一个」直接进下一个商品；另一侧完全不动。
+   没勾商品时按当前筛选自动排「这一侧还没上传也没跳过」的。 */
+function soloAutoIds(side) {
+  var det = side === "detail";
+  var sel = $(det ? "dupStatSel1" : "upStatSel1");
+  var sv = sel ? sel.value : "0";
+  var arr = batchFilteredArr().filter(function (p) { return spuOk(p.id); }).map(function (p) { return String(p.id); });
+  if (sv === "0") {
+    arr = arr.filter(function (k) {
+      var st = det ? detUpState(k) : mainUpState(k);
+      return st !== "uploaded" && st !== "skip";
+    });
+  }
+  return arr;
+}
+function startSolo(side) {
+  side = side === "detail" ? "detail" : "main";
+  var det = side === "detail", sNm = det ? "详情图" : "主图", oNm = det ? "主图" : "详情图";
+  if (BULKRUN || BULKUPBUSY) return toast("正在上传，等这一轮传完再开");
+  if (!canFeat(det ? "detail_upload" : "main_upload")) { requireFeat(det ? "detail_upload" : "main_upload"); return; }
+  try { localStorage.setItem("mtgj_autofill_" + (CFG.poi || ""), "1"); } catch (e) { }
+  refreshPipeBtn();
+  BIDX = {}; HEADSPU = ""; BULKONE = null; BKIND = "main";
+  var ids = selectedIds();
+  /* 断点恢复：没重新勾商品、上次同一侧的单向队列还在 → 接着上次的进度 */
+  if (!ids.length && BULKMODE && BULKQ.length && BULKSOLO === side) {
+    BULKSIDE = side;
+    prefetchCovers(BULKQI, 3);
+    openPh("bulk");
+    if (BULKMODE) setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 250);
+    toast("接着上次的批量（只传" + sNm + "，" + oNm + "不动）：第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个");
+    return;
+  }
+  if (!ids.length) {
+    ids = soloAutoIds(side);
+    if (!ids.length) {
+      /* 这一侧的筛选还停在别的状态（比如「已上传」）→ 点只传主图/详情图就是要补没传的，切回默认（未上传）再排一次 */
+      var sel1 = $(det ? "dupStatSel1" : "upStatSel1");
+      if (sel1 && sel1.value !== "0") {
+        try { sel1.value = "0"; } catch (e0) { }
+        try { if (det) setDupFilter1(); else setUpFilter1(); } catch (e1) { }
+        ids = soloAutoIds(side);
+        if (ids.length) toast("刚才的筛选里没有要传" + sNm + "的，已自动切回默认（未上传）：排了 " + ids.length + " 个");
+      }
+    }
+    if (!ids.length) return toast(PROD.length ? ("当前筛选里没有要传" + sNm + "的商品：把筛选切到「未上传」或点待办总览的数字再点") : "商品库还没加载完：等 1～2 秒（或点「刷新商品」）再点");
+    BULKQ = ids.slice(); BULKQI = 0; BULKGRP = {}; BULKDGRP = {};
+    for (var q = 0; q < BULKQ.length; q++) {
+      var st0 = det ? detUpState(BULKQ[q]) : mainUpState(BULKQ[q]);
+      if (st0 !== "uploaded" && st0 !== "skip") { BULKQI = q; break; }
+    }
+    toast("没勾商品：按当前筛选自动排了 " + BULKQ.length + " 个，只传" + sNm + "（" + oNm + "不动），从第 " + (BULKQI + 1) + " 个开始");
+  } else if (!BULKMODE || BULKSOLO !== side || BULKQ.join(",") !== ids.join(",")) {
+    BULKQ = ids.slice(); BULKQI = 0; BULKGRP = {}; BULKDGRP = {};
+    toast("按你勾的 " + BULKQ.length + " 个商品排队：只传" + sNm + "，" + oNm + "不动");
+  }
+  BULKSTAT = {}; BULKERR = {}; BULKSOLO = side; BULKSIDE = side; BULKMODE = true;
   prefetchCovers(BULKQI, 3);
   openPh("bulk");
   if (BULKMODE) setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 250);
@@ -3666,7 +3737,7 @@ function toggleBothUp() { return; }
 function refreshBkUI() {
   try {
     var h = $("bkHint"), ttl = $("pBulkTitle");
-    if (h) h.textContent = "主图最多 8 张（可套框）· 详情图最多 20 张（不套框）· 各传各的、各记各的状态";
+    if (h) h.textContent = "主图最多 8 张（可套框）· 详情图最多 20 张（不套框）· 各传各的、各记各的状态 · 想只补主图/只补详情图：点上面蓝色「批量只上传主图」/绿色「批量只上传详情图」，只传那一侧、传完直接下一个";
     if (ttl) ttl.textContent = "批量配图 / 上传（主图 + 详情图）";
     try { refreshBulkFrameBtn(); } catch (e2) { }
     try { renderFailBox(); } catch (e3) { }
@@ -3987,6 +4058,8 @@ function phOkLabel() {
   if (PHTARGET === "bulk") {
     if (!BULKMODE) return "加入并上传";
     if (BULKONE) return "保存这一组（只改这个商品）";
+    if (BULKSOLO === "detail") return "只传详情图 · 上传并下一个";
+    if (BULKSOLO === "main") return "只传主图 · 上传并下一个";
     if (bkDetail()) return "上传详情图并下一个";
     return "上传主图（接着选详情图）";
   }
@@ -4493,14 +4566,15 @@ function refreshBulkHead() {
   if (BULKQI >= BULKQ.length) BULKQI = BULKQ.length - 1;
   if (BULKQI < 0) BULKQI = 0;
   var spu = String(BULKQ[BULKQI]), p = prodById(spu) || { id: spu }, det = bkDetail();
+  var solo = (!BULKONE && BULKSOLO) ? BULKSOLO : "", soloDet = solo === "detail";
   syncProdPic(spu); syncProdDetail(spu);
   var have = mainCountOf(p), dc = detCountOf(spu), mg = BULKGRP[spu] || [], dg = BULKDGRP[spu] || [];
   if (HEADSPU !== spu) { HEADSPU = spu; BIDX[spu] = 0; }
   if (BIDX[spu] === undefined) BIDX[spu] = 0;
   renderBulkPic(spu);
   loadMainPics(spu, function () { if (String(BULKQ[BULKQI]) === spu) renderBulkPic(spu); });
-  $("phBulkT").textContent = (det ? "【第 2 步 · 详情图】" : "【第 1 步 · 主图】") + "第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个商品：" + (nameOf(p) || spu).slice(0, 20);
-  if (PHTARGET === "bulk") $("phT").textContent = (det ? "详情图 " : "主图 ") + (BULKQI + 1) + "/" + BULKQ.length + "（" + (det ? "不套框·最多20" : "套框·最多8") + "）";
+  $("phBulkT").textContent = (solo ? ("【只传" + (soloDet ? "详情图" : "主图") + "】") : (det ? "【第 2 步 · 详情图】" : "【第 1 步 · 主图】")) + "第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个商品：" + (nameOf(p) || spu).slice(0, 20);
+  if (PHTARGET === "bulk") $("phT").textContent = (solo ? ("只传" + (soloDet ? "详情图 " : "主图 ")) : (det ? "详情图 " : "主图 ")) + (BULKQI + 1) + "/" + BULKQ.length + "（" + (det ? "不套框·最多20" : "套框·最多8") + "）";
   var sub = $("phBulkSub");
   if (sub) {
     sub.style.display = "";
@@ -4508,11 +4582,13 @@ function refreshBulkHead() {
     if (mainUpState(spu) === "skip") mTxt = "跳过"; else if (mainUpState(spu) !== "uploaded") mTxt = "未上传";
     if (detUpState(spu) === "skip") dTxt = "跳过"; else if (detUpState(spu) !== "uploaded") dTxt = "未上传";
     sub.innerHTML = '<span style="color:' + (mTxt === "已上传" ? "#0e8a4f" : "#c77700") + ';font-weight:700">主图 ' + mTxt + '</span>：美团现有 ' + have + ' 张 · 已选 ' + mg.length + ' 张（套框：' + (bulkFrameOn() ? "开" : "关") + '）<br>' +
-      '<span style="color:' + (dTxt === "已上传" ? "#0e8a4f" : "#7a3ea8") + ';font-weight:700">详情图 ' + dTxt + '</span>：' + (dc == null ? "正在读张数…" : ("美团现有 " + dc + " 张 · 还能加 " + Math.max(0, DETMAX - dc) + " 张")) + ' · 已选 ' + dg.length + ' 张';
+      '<span style="color:' + (dTxt === "已上传" ? "#0e8a4f" : "#7a3ea8") + ';font-weight:700">详情图 ' + dTxt + '</span>：' + (dc == null ? "正在读张数…" : ("美团现有 " + dc + " 张 · 还能加 " + Math.max(0, DETMAX - dc) + " 张")) + ' · 已选 ' + dg.length + ' 张' +
+      (solo ? ('<br><span style="color:#2b6cf6;font-weight:700">这次只传' + (soloDet ? "详情图" : "主图") + '，' + (soloDet ? "主图" : "详情图") + '不动</span>') : "");
   }
-  var sb = $("phSideBtn"), bb = $("phBackSideBtn");
-  if (sb) sb.textContent = det ? "不传详情图，下一个" : "不传主图，选详情图";
-  if (bb) bb.style.display = det ? "" : "none";
+  var sb = $("phSideBtn"), bb = $("phBackSideBtn"), skb = $("phSkipBtn");
+  if (sb) sb.textContent = solo ? "不传这个，下一个" : (det ? "不传详情图，下一个" : "不传主图，选详情图");
+  if (bb) bb.style.display = (det && !solo) ? "" : "none";
+  if (skb) skb.style.display = solo ? "none" : "";
   if (typeof phCount === "function") phCount();
 }
 /* 把某一侧已配的分组预选回相册（切步骤/回上一个用） */
@@ -4527,12 +4603,16 @@ function preselectSide(spu, side) {
 function bulkDoneGroup(auto) {
   if (!BULKMODE || !BULKQ.length) return;
   var spu = String(BULKQ[BULKQI]), side = BULKSIDE, det = side === "detail";
+  var solo = BULKSOLO === side;      /* 只传主图 / 只传详情图：传完这一侧直接下一个商品，不切到另一侧 */
   if (!requireFeat(det ? "detail_upload" : "main_upload")) return;
   var selIts = phOrderList().map(phById).filter(function (x) { return !!x; });
   var oldArr = sideGrp(side)[spu] || [];
   var oldLib = oldArr.filter(function (o) { return o && o.lib && !phById(o.id); });
   var its = oldLib.concat(selIts);
-  if (!its.length) return toast(det ? "还没选详情图：先选，或点「不传详情图，下一个」" : "还没选主图：先选，或点「不传主图，选详情图」");
+  if (!its.length) {
+    if (solo) return toast("还没选" + (det ? "详情图" : "主图") + "：先选，或点「不传这个，下一个」");
+    return toast(det ? "还没选详情图：先选，或点「不传详情图，下一个」" : "还没选主图：先选，或点「不传主图，选详情图」");
+  }
   var cap = bkCap();
   if (its.length > cap) {
     if (selIts.length) {
@@ -4565,8 +4645,8 @@ function bulkDoneGroup(auto) {
   setPhck(phMaxMs());
   var _upSpu = spu, _side = side;
   bulkQueueSide(_upSpu, _side);          /* 先排进后台队列（主图套框压缩会慢一点，但不挡着继续选图） */
-  if (!det) {
-    /* 第 1 步主图完成：不跳转、不进下一个商品，直接切到同商品的第 2 步详情图 */
+  if (!det && !solo) {
+    /* 第 1 步主图完成（两步流水线）：不跳转、不进下一个商品，直接切到同商品的第 2 步详情图 */
     BULKSIDE = "detail";
     preselectSide(spu, "detail");
     /* 2.2.2：同一次从拼多多自动抓回来的详情图，这一步直接勾好 */
@@ -4577,25 +4657,26 @@ function bulkDoneGroup(auto) {
     else toast("主图 " + its.length + " 张已提交（后台在传）；不跳转，接着选详情图，选好点「上传详情图并下一个」");
     return;
   }
-  /* 第 2 步详情图完成：才进下一个商品 */
+  /* 第 2 步详情图完成，或单向模式（只传主图 / 只传详情图）这一侧完成：进下一个商品 */
   PDD_DET_IDS = [];
-  BULKSIDE = "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  BULKSIDE = solo ? side : "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   BULKQI++;
   if (BULKQI >= BULKQ.length) return bulkFinish();
   savePipeState();
   var nx = String(BULKQ[BULKQI]);
-  preselectSide(nx, "main");
+  preselectSide(nx, BULKSIDE);
   phPaint(); refreshBulkHead();
   var nxNm = (nameOf(prodById(nx)) || nx).slice(0, 14);
+  var doneTxt = solo ? ((det ? "详情图" : "主图") + "配好了（只传" + (det ? "详情图" : "主图") + "）") : "这个商品配好了（主图+详情图）";
   if (autoFillOn() && !window.__IOS_NO_PIPEJUMP) {
     prefetchCovers(BULKQI, 3);
-    toast("这个商品配好了（主图+详情图）→ 第 " + (BULKQI + 1) + " 个：" + nxNm + "，马上识图");
+    toast(doneTxt + " → 第 " + (BULKQI + 1) + " 个：" + nxNm + "，马上识图");
     setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 300);
   } else if (autoFillOn()) {
     /* iOS 没有「扔给拼多多 App 识图」的通道：不自动跳，提示去存图或直接选 */
-    toast("这个商品配好了（主图+详情图）→ 第 " + (BULKQI + 1) + " 个：" + nxNm + "：已存图就在相册里接着选，没存先点「拼多多一键存图」");
+    toast(doneTxt + " → 第 " + (BULKQI + 1) + " 个：" + nxNm + "：已存图就在相册里接着选，没存先点「拼多多一键存图」");
   } else {
-    toast("这个商品配好了 → 第 " + (BULKQI + 1) + " 个：" + nxNm);
+    toast(doneTxt + " → 第 " + (BULKQI + 1) + " 个：" + nxNm);
   }
 }
 /* 不传当前这一步：主图步骤=标主图跳过→接着选详情图；详情图步骤=标详情图跳过→下一个商品 */
@@ -4604,6 +4685,24 @@ function bulkSkipSide() {
   if (BULKONE) { return bulkSkip(); }
   var spu = String(BULKQ[BULKQI]), det = bkDetail();
   setPhck(phMaxMs());
+  /* 只传主图 / 只传详情图：只标这一侧「跳过」，另一侧不动，直接进下一个商品 */
+  if (BULKSOLO) {
+    var sd = BULKSOLO, sdet = sd === "detail", sNm = sdet ? "详情图" : "主图";
+    if (sdet) {
+      if (dupStatusOf(spu) !== "uploaded") { markDSkip(spu); BULKSTAT[statKey(spu, "detail")] = "skip"; delete BULKERR[statKey(spu, "detail")]; }
+      PDD_DET_IDS = [];
+    } else {
+      if (upStatusOf(spu) !== "uploaded") { markSkip(spu); BULKSTAT[statKey(spu, "main")] = "skip"; delete BULKERR[statKey(spu, "main")]; }
+    }
+    BULKSIDE = sd; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+    BULKQI++;
+    if (BULKQI >= BULKQ.length) return bulkFinish();
+    savePipeState();
+    var snx = String(BULKQ[BULKQI]); preselectSide(snx, sd); phPaint(); refreshBulkHead();
+    toast(sNm + "已标「跳过」（" + (sdet ? "主图" : "详情图") + "没动）→ 第 " + (BULKQI + 1) + " 个：" + (nameOf(prodById(snx)) || snx).slice(0, 14));
+    if (autoFillOn() && BULKQ[BULKQI]) { prefetchCovers(BULKQI, 3); setTimeout(function () { if (BULKMODE && BULKQ[BULKQI]) pipeJump(); }, 300); }
+    return;
+  }
   if (!det) {
     if (upStatusOf(spu) !== "uploaded") { markSkip(spu); BULKSTAT[statKey(spu, "main")] = "skip"; delete BULKERR[statKey(spu, "main")]; }
     BULKSIDE = "detail"; preselectSide(spu, "detail");
@@ -4636,6 +4735,8 @@ function bulkSkip(noJump) {
     toast("已取消重选，这一组没动");
     return;
   }
+  /* 只传主图 / 只传详情图：跳过 = 只标这一侧，另一侧不动 */
+  if (BULKSOLO) return bulkSkipSide();
   var spu = String(BULKQ[BULKQI]);
   var wasUp = upStatusOf(spu) === "uploaded";
   if (!wasUp) { markSkip(spu); BULKSTAT[statKey(spu, "main")] = "skip"; delete BULKERR[statKey(spu, "main")]; }
@@ -4655,7 +4756,7 @@ function bulkSkip(noJump) {
   }
 }
 function bulkBackSide() {
-  if (!BULKMODE || !BULKQ[BULKQI] || BULKSIDE !== "detail") return;
+  if (!BULKMODE || !BULKQ[BULKQI] || BULKSIDE !== "detail" || BULKSOLO) return;
   BULKSIDE = "main";
   preselectSide(BULKQ[BULKQI], "main");
   savePipeState(); phPaint(); refreshBulkHead();
@@ -4665,18 +4766,19 @@ function bulkPrev() {
   if (!BULKMODE) return;
   if (BULKONE) return bulkSkip();
   if (BULKQI > 0) BULKQI--;
-  BULKSIDE = "main";
-  preselectSide(BULKQ[BULKQI], "main");
+  BULKSIDE = BULKSOLO || "main";
+  preselectSide(BULKQ[BULKQI], BULKSIDE);
   savePipeState();
   phPaint(); refreshBulkHead();
-  toast("回到第 " + (BULKQI + 1) + " 个（主图步骤）");
+  toast("回到第 " + (BULKQI + 1) + " 个（" + (BULKSOLO ? (BULKSOLO === "detail" ? "只传详情图" : "只传主图") : "主图步骤") + "）");
 }
 function bulkFinish() {
-  closePh(); BULKMODE = false; BULKSIDE = "main";
+  var _solo = BULKSOLO;
+  closePh(); BULKMODE = false; BULKSIDE = "main"; BULKSOLO = "";
   clearPipeState();
   renderBulkGroups(); bulkPickSummary(); renderBatchList(); renderList();
   var gs = BULKQ.filter(function (k) { return (BULKGRP[k] && BULKGRP[k].length) || (BULKDGRP[k] && BULKDGRP[k].length) || bulkStatOf(k, "main") === "uploading" || bulkStatOf(k, "detail") === "uploading"; });
-  toast("这一轮走完了：核对下面分组，后台上传完卡片会变「已上传」；没传的还能在分组卡里单独点上传");
+  toast(_solo ? ("只传" + (_solo === "detail" ? "详情图" : "主图") + "这一轮走完了（另一侧没动）：核对下面分组，后台上传完卡片会变「已上传」；没传的还能在分组卡里单独点上传") : "这一轮走完了：核对下面分组，后台上传完卡片会变「已上传」；没传的还能在分组卡里单独点上传");
   setTimeout(bulkMaybeDelete, 1200);
 }
 function bulkStop() { if (!BULKMODE) return; bulkFinish(); }
@@ -5189,7 +5291,7 @@ async function bulkFromLib() {
   var ids = selectedIds();
   if (!ids.length) return toast("先在上面勾商品，再点「从商品库配图」");
   if (BULKRUN || BULKUPBUSY) return toast("正在上传，等这一轮完再用商品库");
-  BULKSIDE = "main"; BKIND = "main";
+  BULKSIDE = "main"; BULKSOLO = ""; BKIND = "main";
   BULKQ = ids.slice(); BULKMODE = false; BULKDELIDS = {}; BULKQI = 0;
   var hit = 0, miss = 0;
   for (var i = 0; i < ids.length; i++) {
@@ -5453,7 +5555,7 @@ function repairApply(spu, quiet) {
   var slots = repairBuildSlots({ archItems: full, suggest: alb });
   var n = slots.filter(function (x) { return !!x; }).length;
   if (n < 8) return toast("只拼出 " + n + " 张，先手动补");
-  BULKQ = [String(it.spu)]; BULKQI = 0; BULKGRP[String(it.spu)] = slots; BULKSTAT[String(it.spu)] = "ready"; delete BULKERR[String(it.spu)];
+  BULKSOLO = ""; BULKQ = [String(it.spu)]; BULKQI = 0; BULKGRP[String(it.spu)] = slots; BULKSTAT[String(it.spu)] = "ready"; delete BULKERR[String(it.spu)];
   bulkQueueSide(String(it.spu), "main");
   it.applied = true;
   repairRender("正在补传 " + (quiet ? "" : (nameOf(prodById(it.spu)) || it.spu).slice(0, 12)));
@@ -5477,7 +5579,7 @@ function repairManual(spu) {
   if (!it || !it.archItems || !it.archItems.length) return toast("这个没有存档图，手动重选整组吧");
   var full = repairFullItems(it);
   if (!full.length) return toast("取存档原图失败，手动重选整组吧");
-  BULKQ = [String(spu)]; BULKQI = 0; BULKMODE = true; BULKSIDE = "main"; BKIND = "main";
+  BULKSOLO = ""; BULKQ = [String(spu)]; BULKQI = 0; BULKMODE = true; BULKSIDE = "main"; BKIND = "main";
   BULKGRP[String(spu)] = full.slice(0, 8); BULKSTAT[String(spu)] = "ready"; delete BULKERR[String(spu)];
   PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   toast("已放好存档 " + full.length + " 张，去相册里再选缺的 " + (8 - full.length) + " 张");
@@ -6875,7 +6977,7 @@ function switchStore(poi) {
   DETAIL = null; CUR = null; SEL = null; BATCHSET = {};
   PROD = []; PICS = { mains: [], details: [] };
   FRAME = null;
-  BULKQ = []; BULKGRP = {}; BULKDGRP = {}; BULKSTAT = {}; BULKERR = {}; BULKMODE = false; BULKSIDE = "main"; BKIND = "main"; BULKFAIL = {};
+  BULKQ = []; BULKGRP = {}; BULKDGRP = {}; BULKSTAT = {}; BULKERR = {}; BULKMODE = false; BULKSIDE = "main"; BULKSOLO = ""; BKIND = "main"; BULKFAIL = {};
   BSTASH = { main: null, detail: null }; DETCNT = {}; DETCNT_T = {};
   clearPipeState("main"); clearPipeState("detail");   /* 换店了，上次那家店的流水线别带过来 */
   loadUpStat();
@@ -7083,10 +7185,10 @@ function bootAfterAuth() {
       }
       if (window.__pipeWasOpen) {
         openPh("bulk");
-        toast("上次的批量配图还在：接着配第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个（" + (BULKSIDE === "detail" ? "详情图" : "主图") + "）");
+        toast("上次的批量配图还在：接着配第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个（" + (BULKSOLO ? ("只传" + (BULKSIDE === "detail" ? "详情图" : "主图")) : (BULKSIDE === "detail" ? "详情图" : "主图")) + "）");
       } else {
         renderBatchList(); renderBulkGroups(); refreshBkUI();
-        toast("上次的批量配图还在：点「批量配图 / 上传」接着配第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个");
+        toast("上次的批量配图还在：点「" + (BULKSOLO ? ("批量只上传" + (BULKSOLO === "detail" ? "详情图" : "主图")) : "批量配图 / 上传") + "」接着配第 " + (BULKQI + 1) + "/" + BULKQ.length + " 个");
       }
     } catch (e) { }
   }, 900);
