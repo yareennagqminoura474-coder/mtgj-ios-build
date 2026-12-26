@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.5 · 只传主图提速（照片 100 张一档加载、相册开着不重画列表、上传错开 0.9 秒）+ 批量/单品相册「标为已上传」按钮 + 进度条挪到顶部、跳拼多多时上传不停（和安卓 5.94 对齐）"
+    static let VER = "iOS 2.2.6 · 从拼多多存图回来「只自动勾 1 张」修复：新图分几拨进相册也全部自动勾全（主图上限 8 张、详情图 20 张），你自己手改过勾选就不抢；拼多多主图/详情图分两拨到也能分清、详情图留到第 2 步自动勾（和安卓 5.95 对齐）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -719,14 +719,17 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         let mains = (o["mains"] as? [String]) ?? []
         let details = (o["details"] as? [String]) ?? []
         var urls: [String] = []
+        var urlIsMain: [Bool] = []
         var seen = Set<String>()
-        for u in mains + details {
+        let nM0 = mains.count
+        for (k, u) in (mains + details).enumerated() {
             var x = u.trimmingCharacters(in: .whitespacesAndNewlines)
             if x.isEmpty { continue }
             if x.hasPrefix("http://") { x = "https://" + x.dropFirst(7) }
             if seen.contains(x) { continue }
             seen.insert(x)
             urls.append(x)
+            urlIsMain.append(k < nM0)   /* 2.2.6：去重后按「这张本来是不是主图」记；以前用下标 < mains.count 猜，有重复/空串会错位把主图张数算歪 */
         }
         if urls.isEmpty {
             pddMsg("没抓到图", done: true)
@@ -734,7 +737,6 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             else { toast("没抓到图：如果是登录页，先登录拼多多；如果是商品页，往下滑一下再点") }
             return
         }
-        let nMain = mains.count
         pddMsg("正在下载 \(urls.count) 张…", done: false)
         toast("拼多多：下载 \(urls.count) 张（主图 \(mains.count) + 详情图 \(details.count)）…")
         let lock = NSLock()
@@ -764,7 +766,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
             for (i, im) in slots.enumerated() {
                 if let im = im {
                     imgs.append(im)
-                    if i < nMain { keptMain += 1 }
+                    if i < urlIsMain.count && urlIsMain[i] { keptMain += 1 }
                 }
             }
             if imgs.isEmpty {

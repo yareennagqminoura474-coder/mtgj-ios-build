@@ -2017,10 +2017,19 @@ window.__memLow = function () {
 var PHNEWT = 0;
 window.__phNew = function () {
   try {
-    if (!BULKMODE) return;
     /* 在后台（在拼多多那边）：网格已经清空省内存了，这时别动网格、别改滚动位置；
        回来以后由 pipelineResume 统一把新图补上、勾好，再滚到新图那 */
     if (document.hidden) return;
+    if (!BULKMODE) {
+      /* 2.2.6：单品「加主图 / 加详情图」相册开着时也一样——分屏刚存进来的图马上自动勾（用户没动过勾选才勾） */
+      if (PHTARGET !== "main" && PHTARGET !== "mainraw" && PHTARGET !== "detail") return;
+      var s1 = $("phSheet"); if (!s1 || String(s1.className).indexOf("on") < 0) return;
+      var now1 = Date.now();
+      if (now1 - PHNEWT < 1200) return;
+      PHNEWT = now1;
+      if (phTopRefresh(80) > 0) { try { pddBackSingle(0); } catch (e1) { } }
+      return;
+    }
     /* 正在上传时系统相册会因为存档副本反复变化，别每来一条就重读一遍 */
     if (BULKUPBUSY && FOCUSED && !document.hidden) return;
     var now = Date.now();
@@ -2030,9 +2039,9 @@ window.__phNew = function () {
     if (!s || String(s.className).indexOf("on") < 0) return;   /* 没开选图面板就不打扰 */
     var add = phTopRefresh(80);
     if (!add) return;
-    if (phOrderList().length) return;        /* 用户正在挑/正在调顺序，别抢他的勾选 */
-    var n = phAutoFresh(true);
-    if (n) toast("新存了 " + n + " 张，已经勾在最前面；顺序不对就点一下取消再点");
+    /* 2.2.6：以前只看「有没有勾选」——新图第一张一勾上就不再补，永远只勾 1 张；
+       现在只要勾选还空着、或还是上次自动勾的那批（用户没动过），新来的图就继续补勾上去（越存越多） */
+    phAutoGrow(false);
   } catch (e) { }
 };
 
@@ -3346,6 +3355,8 @@ $("fi").addEventListener("change", async function (e) {
 
 /* ---------- 最近照片（应用内多选：少走系统选择器，快） ---------- */
 var PH = [], PHSEL = {}, PHTARGET = "single", PH_LIMIT = 100, PHSORT = "asc", PHDRAG = true, PH_HASMORE = true;
+/* 2.2.6：最近一次「自动勾上」的那批图（id 按顺序逗号拼串）；用户自己点/框选/撤销过，PHSEL 就和它对不上 → 之后不再自动改的勾选 */
+var AUTO_SEL_IDS = "";
 var PHMAX = 8;   /* 一个商品最多 8 张主图：选满就不让再选 */
 /* 2.2.2 拼多多自动抓图：PDD_LAST＝最近一次从拼多多存回来的张数 {n,a(主图),b(详情图)}；PDD_DET_IDS＝同批抓回来的详情图 id（第 2 步自动勾）*/
 var PDD_LAST = null, PDD_DET_IDS = [], PDD_CUR_URL = "";
@@ -3353,7 +3364,7 @@ function phSelMax() { return ((BULKMODE && BULKSIDE === "detail") || PHTARGET ==
 /* ---------- 流水线：记住上次配完时的相册水位，拼多多存完图回来只勾这次新存的 ---------- */
 function phckKey() { return "mtgj_phck_" + (CFG.poi || ""); }
 function getPhck() { try { return parseInt(localStorage.getItem(phckKey()) || "0", 10) || 0; } catch (e) { return 0; } }
-function setPhck(v) { try { localStorage.setItem(phckKey(), String(v || 0)); } catch (e) { } }
+function setPhck(v) { try { localStorage.setItem(phckKey(), String(v || 0)); } catch (e) { } PDD_LAST = null; }   /* 2.2.6：水位往前推 = 这批用掉了，同批主图/详情图拆分也一起清 */
 function phMaxMs() { var m = 0; (PH || []).forEach(function (p) { if ((p.ms || 0) > m) m = p.ms; }); return m; }
 /* 相册里比水位新 = 这次在拼多多刚存的（按保存先后排）
    同一秒存的多张 date_modified 完全一样，靠 _id（入库顺序，越大越新）分先后，不然顺序会乱 */
@@ -3388,10 +3399,13 @@ function phAutoPick(fr) {
   }
   return arr.slice(0, cap);
 }
-/* 把这几张图按顺序勾上，并滚到最底下让它们出现在眼前 */
+function phSelIds() { return phOrderList().map(String).join(","); }
+function phAutoMark(use) { AUTO_SEL_IDS = (use || []).map(function (p) { return String(p.id); }).join(","); }
+/* 把这几张图按顺序勾上（并记为「自动勾的那批」），并滚到最底下让它们出现在眼前 */
 function phTickUse(use) {
   PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
   use.forEach(function (p) { PHSEL[String(p.id)] = ++PHSEQ; });
+  phAutoMark(use);
   phPaint();
   /* 按保存时间排序（新的在最后）：滚到底，让刚勾上的这几张直接出现在眼前 */
   try {
@@ -3408,7 +3422,7 @@ function phTickUse(use) {
 function phAutoFresh(silent) {
   var fr = phFreshReady();
   if (!fr.length) return 0;
-  var cap = phAutoCap(), use = phAutoPick(fr), over = fr.length - use.length;
+  var use = phAutoPick(fr), over = fr.length - use.length;
   phTickUse(use);
   if (!silent) toast("刚存了 " + fr.length + " 张" + (over > 0 ? "，只勾了其中 " + use.length + " 张" + (PDD_LAST && PDD_LAST.n > 0 ? "（这一步只勾该传的）" : ("（多 " + over + " 张没用上）")) : "，已全部勾上"));
   return use.length;
@@ -3444,7 +3458,8 @@ function toggleAutoFill() {
   toast(nv ? "流水线已开：拼多多存完图回来只帮你勾上刚存的图，你调好顺序点「配下一个」，才上传并识图下一个商品" : "流水线已关：回来不自动勾图，也不自动识图下一个");
 }
 function pipelineResume() {
-  if (!BULKMODE || !BULKQ.length) return;
+  if (!BULKMODE) { try { pddBackSingle(0); } catch (eS) { } return; }
+  if (!BULKQ.length) return;
   var s = $("phSheet"); if (!s || String(s.className).indexOf("on") < 0) return;
   if (!autoFillOn()) return;
   var tries = 0;
@@ -3454,24 +3469,29 @@ function pipelineResume() {
     phTopRefresh(80);                          /* 只补最新 80 张，比整表重读快得多 */
     var fr = phFreshReady();
     if (!fr.length) { if (++tries < 6) setTimeout(step, 700); return; }
-    /* 用户自己改过选图（选了别的东西）就不抢；只有空着、或正好等于刚存的这批，才替他把图勾上 */
+    /* 2.2.6：用户自己改过选图（选了别的东西）就不抢；只有空着、或正好还是上次自动勾的那批，才替他把图补全
+       （刚存的新图分几拨到时——分屏一张张存 / 存一半先切回来——越存越多都勾全，不再只勾 1 张） */
+    var cur = phSelIds();
+    if (cur && cur !== AUTO_SEL_IDS) return;
     var pick = phAutoPick(fr);
+    if (!pick.length) return;
     var want = pick.map(function (p) { return String(p.id); }).join(",");
-    var cur = phOrderList().map(String).join(",");
-    if (cur && cur !== want) return;
-    if (cur === want) return;                 /* 已经是这批了：不再反复弹提示 */
-    /* 2.2.2：同一次抓回来的详情图（fresh 里排在主图后面的）先记下，主图这一步点完切到详情图那步自动勾上 */
+    var detTgt = (BULKMODE && bkDetail()) || PHTARGET === "detail";
+    /* 2.2.6：同一次抓回来的详情图（fresh 里排在主图后面的）先记下，主图这一步点完切到详情图那步自动勾上；
+       分几拨到时每拨都重新算一遍，详情图迟到了也能补记上（PDD_LAST 留到水位推进时由 setPhck 清） */
     var _nDet = 0;
     try {
-      if (PDD_LAST && PDD_LAST.a > 0 && PDD_LAST.b > 0 && fr.length > pick.length) {
+      if (!detTgt && PDD_LAST && PDD_LAST.a > 0 && PDD_LAST.b > 0 && fr.length > pick.length) {
         var _dets = fr.slice(fr.length - Math.min(PDD_LAST.b, fr.length - pick.length));
-        PDD_DET_IDS = _dets.map(function (p) { return String(p.id); });
-        _nDet = PDD_DET_IDS.length;
+        var _newDet = _dets.map(function (p) { return String(p.id); }).join(",");
+        if (_newDet && _newDet !== PDD_DET_IDS.join(",")) { PDD_DET_IDS = _dets.map(function (p) { return String(p.id); }); _nDet = PDD_DET_IDS.length; }
       }
     } catch (eD) { }
-    phAutoFresh(true);
-    PDD_LAST = null;                          /* 这批刚存的已经用掉了 */
-    toast("已自动勾选你刚存的 " + pick.length + " 张" + (_nDet ? "（同批抓的 " + _nDet + " 张详情图先留着，点完「上传主图」下一步自动勾上）" : (fr.length > pick.length ? "（这批一共 " + fr.length + " 张，多了没用上，可自己换）" : "")) + " · 调好顺序、挑完图点「配下一个」，才会传这一组并识图下一个");
+    if (cur === want) { phAutoMark(pick); if (_nDet) toast("同批的 " + _nDet + " 张详情图已记好，主图传完下一步自动勾上"); return; }
+    var had = cur ? cur.split(",").length : 0, over = fr.length - pick.length;
+    phTickUse(pick);
+    if (had) toast("又新存了 " + (pick.length - had) + " 张 → 刚存的 " + pick.length + " 张已全部自动勾好" + (_nDet ? "（同批抓的 " + _nDet + " 张详情图点完「上传主图」下一步自动勾上）" : ""));
+    else toast("已自动勾选你刚存的 " + pick.length + " 张" + (_nDet ? "（同批抓的 " + _nDet + " 张详情图先留着，点完「上传主图」下一步自动勾上）" : (over > 0 ? "（这批一共 " + fr.length + " 张，多了没用上，可自己换）" : "")) + " · 调好顺序、挑完图点「配下一个」，才会传这一组并识图下一个");
   }
   step();
 }
@@ -3762,6 +3782,7 @@ function phSnap() {
 }
 function phRestore(s) {
   try { PHSEL = JSON.parse(s.sel || "{}") || {}; } catch (e) { PHSEL = {}; }
+  AUTO_SEL_IDS = "";   /* 2.2.6：撤销/重做算用户自己改的选图 */
   PHSEQ = s.seq || 0; PHANCHOR = s.anchor || "";
   phPaint();
 }
@@ -3807,7 +3828,7 @@ function openPh(kind) {
       BULKMODE = true;
     }
   } else BULKMODE = false;
-  PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; AUTO_SEL_IDS = "";
   PHSNAP = []; PHREDO = []; phSyncUndo();
   $("phSheet").className = "sheet on";
   try { syncSplitUI(); } catch (e) { }
@@ -3830,10 +3851,13 @@ function openPh(kind) {
   var rb = $("phRangeBtn"); if (rb) rb.textContent = "范围选：" + (PHRANGE ? "开" : "关");
   var db = $("phDragBtn"); if (db) db.textContent = "框选：" + (PHDRAG ? "开" : "关");
   loadPh();
+  /* 2.2.6：第一次用（还没水位）先把水位落在这批已有照片上，之后刚存的新图才认得出来（单品加图相册也走这里） */
+  try { if (!getPhck()) setPhck(phMaxMs()); } catch (eCk) { }
   if (BULKMODE) {
     var g0 = sideGrp(BULKSIDE)[BULKQ[BULKQI]];
     if (g0 && g0.length) {
       g0.forEach(function (it) { if (phById(it.id)) PHSEL[String(it.id)] = ++PHSEQ; });
+      AUTO_SEL_IDS = "";
       phPaint();
     } else {
       /* 从拼多多刚存回来的图：自动勾上，省掉一张张点 */
@@ -3883,7 +3907,8 @@ window.__phPerm = function (ok) {
       var now = Date.now();
       if (now - (window.__phPermT || 0) < 800) return;
       window.__phPermT = now;
-      if (phTopRefresh(100) > 0 && !phOrderList().length && autoFillOn()) { try { phAutoFresh(true); } catch (e1) { } }
+      /* 2.2.6：新图到了不只补第一张：只要勾选还空着、或还是上次自动勾的那批（用户没动过），就按最新 fresh 重新勾全 */
+      if (phTopRefresh(100) > 0 && autoFillOn()) { try { if (BULKMODE) pipelineResume(); else pddBackSingle(0); } catch (e1) { } }
     } catch (e0) { }
     return;
   }
@@ -4045,6 +4070,7 @@ function phRange() {
 }
 function phAll() {
   phSnap();
+  AUTO_SEL_IDS = "";
   var all = true;
   PH.forEach(function (p) { if (!PHSEL[String(p.id)]) all = false; });
   PHSEQ = 0; PHANCHOR = "";
@@ -4172,6 +4198,7 @@ function phTog(id) {
   /* 刚还在滑（惯性没停，或点一下把滚动停住）：这一下不算选图，免得滑动时误选 */
   if (Date.now() - PH_SCROLLT < 220) return;
   phSnap();
+  AUTO_SEL_IDS = "";   /* 2.2.6：用户自己点选/范围选了 → 之后不再自动改他的勾选 */
   var k = String(id);
   if (PHRANGE) {
     if (PHANCHOR && PHANCHOR !== k) {
@@ -4359,6 +4386,7 @@ function phMark(pid, on) {
   var k = String(pid);
   if (PHT.seen[k]) return;
   PHT.seen[k] = 1;
+  AUTO_SEL_IDS = "";   /* 2.2.6：框选算用户自己改的选图 */
   if (on) { if (!PHSEL[k]) PHSEL[k] = ++PHSEQ; } else { if (PHSEL[k]) { delete PHSEL[k]; } }
   var el = $("phGrid").querySelector('[data-pid="' + k + '"]');
   if (el) { if (on) el.classList.add("on"); else el.classList.remove("on"); }
@@ -4655,7 +4683,7 @@ function refreshBulkHead() {
 }
 /* 把某一侧已配的分组预选回相册（切步骤/回上一个用） */
 function preselectSide(spu, side) {
-  PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; AUTO_SEL_IDS = "";   /* 2.2.6：流程预选回分组，不算「自动勾的那批」 */
   var g = sideGrp(side)[String(spu)] || [];
   g.forEach(function (it) { if (phById(it.id)) PHSEL[String(it.id)] = ++PHSEQ; });
 }
@@ -6981,28 +7009,30 @@ function pddLinkSave() {
   toast("正在打开拼多多网页版…（剪贴板里有拼多多链接就直接打开那个商品；没有就打开首页）");
   callNative("pddOpen", "", "");
 }
-/* 2.2.2：单品加图（商品页「加主图 / 加详情图」）从拼多多自动抓完回来：新图顶到最前，只勾该要的那一段（主图/详情图） */
+/* 2.2.2 / 2.2.6：单品加图（商品页「加主图 / 加详情图」）从拼多多回来（自动抓完 or 分屏存完切回）：新图自动勾上；
+   刚存的图可能分几拨到 → 只要勾选还空着、或还是上次自动勾的那批（用户没动过），就按最新的新图补全 */
 function pddBackSingle(n) {
   if (BULKMODE) return;
   if (PHTARGET !== "main" && PHTARGET !== "mainraw" && PHTARGET !== "detail") return;
   var s = $("phSheet"); if (!s || String(s.className).indexOf("on") < 0) return;
-  if (!(n > 0)) { try { phTopRefresh(80); } catch (e0) { } return; }
   var tries = 0;
   (function step() {
     if (BULKMODE) return;
     if (PHTARGET !== "main" && PHTARGET !== "mainraw" && PHTARGET !== "detail") return;
-    phTopRefresh(80);
+    var sa = $("phSheet"); if (!sa || String(sa.className).indexOf("on") < 0) return;
+    if (!(n > 0)) phTopRefresh(80);
     var fr = phFreshReady();
-    if (!fr.length) { if (++tries < 6) setTimeout(step, 600); return; }
+    if (!fr.length) { if (++tries < 6) setTimeout(step, 700); return; }
+    var cur = phSelIds();
+    if (cur && cur !== AUTO_SEL_IDS) return;                 /* 用户自己改过选图：不抢 */
     var pick = phAutoPick(fr);
     if (!pick.length) return;
     var want = pick.map(function (p) { return String(p.id); }).join(",");
-    var cur = phOrderList().map(String).join(",");
-    if (cur && cur !== want) return;                 /* 用户自己改过选图：不抢 */
-    if (cur === want) { PDD_LAST = null; return; }
+    if (cur === want) { phAutoMark(pick); return; }
+    var had = cur ? cur.split(",").length : 0;
     phTickUse(pick);
-    PDD_LAST = null;
-    toast("已自动勾选刚抓的 " + pick.length + " 张" + (PHTARGET === "detail" ? "详情图" : "主图") + " · 看一眼没问题点下面「加到已选」");
+    toast(had ? ("又新存了 " + (pick.length - had) + " 张 → 刚存的 " + pick.length + " 张已全部自动勾好 · 看一眼没问题点下面「加到已选」")
+             : ("已自动勾选刚存的 " + pick.length + " 张" + (PHTARGET === "detail" ? "详情图" : "主图") + " · 看一眼没问题点下面「加到已选」"));
   })();
 }
 /* 从拼多多网页版回来（手动关闭 / 自动抓完自动回来）：刷新相册 + 流水线自动勾新图 */
