@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.6 · 从拼多多存图回来「只自动勾 1 张」修复：新图分几拨进相册也全部自动勾全（主图上限 8 张、详情图 20 张），你自己手改过勾选就不抢；拼多多主图/详情图分两拨到也能分清、详情图留到第 2 步自动勾（和安卓 5.95 对齐）"
+    static let VER = "iOS 2.2.7 · 商品库/上传状态改「账号云端」：换任何设备登录都能看商品库的图、按 UPC 对库一键铺图；主图/详情图「已上传/跳过」云端自动同步（不用同一 WiFi）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
@@ -83,6 +83,7 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
     var statusTimer: Timer?
     var localPort: UInt16 = 0
     private var accURLSession: URLSession?
+    private var accCloudURLSession: URLSession?
 
     // MARK: - 生命周期
 
@@ -1902,6 +1903,50 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
         return o
     }
 
+    /* 云端商品库 / 上传状态同步：图是 base64 进出的，请求要放宽超时（20s 连接 / 90s 总时长） */
+    func makeAccCloudSession() -> URLSession {
+        if let s = accCloudURLSession { return s }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 20
+        cfg.timeoutIntervalForResource = 90
+        let s = URLSession(configuration: cfg, delegate: InsecureAccDelegate(), delegateQueue: nil)
+        accCloudURLSession = s
+        return s
+    }
+
+    func accCloudPost(path: String, body: [String: Any]) throws -> [String: Any] {
+        guard let url = URL(string: accServer() + path) else {
+            throw NSError(domain: "mtgj", code: 1, userInfo: [NSLocalizedDescriptionKey: "授权服务器地址不对"])
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 90
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        let sem = DispatchSemaphore(value: 0)
+        var outData: Data?
+        var outStatus = 0
+        var outErr: Error?
+        makeAccCloudSession().dataTask(with: req) { d, r, e in
+            outData = d
+            outErr = e
+            if let h = r as? HTTPURLResponse { outStatus = h.statusCode }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 95)
+        if let e = outErr { throw e }
+        if outStatus == 0 { throw NSError(domain: "mtgj", code: 2, userInfo: [NSLocalizedDescriptionKey: "请求超时"]) }
+        let data = outData ?? Data()
+        if data.isEmpty {
+            throw NSError(domain: "mtgj", code: 3, userInfo: [NSLocalizedDescriptionKey: "服务器没有返回内容（HTTP \(outStatus)）"])
+        }
+        guard let o = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+            throw NSError(domain: "mtgj", code: 4, userInfo: [NSLocalizedDescriptionKey: "服务器返回格式不对（HTTP \(outStatus)）"])
+        }
+        return o
+    }
+
     func accDoRequest(_ act: String, _ p: [String: Any]) -> [String: Any] {
         let ud = UserDefaults.standard
         do {
@@ -1927,6 +1972,19 @@ class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigation
                     path = "/api/auth/password"; body["token"] = tok
                     body["oldPassword"] = strVal(p["oldPassword"]); body["newPassword"] = strVal(p["newPassword"])
                 }
+            } else if act == "cloud" {
+                /* 账号级云端：商品库（/api/lib/…）+ 上传状态同步（/api/sync/…），令牌只在原生这边加，不下发到页面 */
+                let cp = strVal(p["path"])
+                if !(cp.hasPrefix("/api/lib/") || cp.hasPrefix("/api/sync/")) {
+                    return ["ok": false, "error": "bad_path", "message": "未知接口"]
+                }
+                let ctok = ud.string(forKey: "acc_token") ?? ""
+                if ctok.isEmpty {
+                    return ["ok": false, "error": "nologin", "message": "还没有登录账号，请先登录"]
+                }
+                var cb: [String: Any] = (p["body"] as? [String: Any]) ?? [:]
+                cb["token"] = ctok
+                return try accCloudPost(path: cp, body: cb)
             } else {
                 return ["ok": false, "error": "bad_action", "message": "未知操作"]
             }

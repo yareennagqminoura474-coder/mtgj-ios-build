@@ -313,6 +313,17 @@
     await save(d, poi, { picture: pics.join(',') });
     return pics;
   }
+  /* 一键清空这个商品的全部主图 / 全部详情图（只动这一个商品，不备份不还原） */
+  async function clearMain(spu, poi) {
+    var d = await detail(spu, poi);
+    await save(d, poi, { picture: '' });
+    return [];
+  }
+  async function clearDetail(spu, poi) {
+    var d = await detail(spu, poi);
+    await save(d, poi, { picContent: '' });
+    return [];
+  }
   async function moveMainFirst(spu, poi, slot) {
     var d = await detail(spu, poi);
     var pics = (d.picture || '').split(',').filter(function (x) { return x; });
@@ -471,9 +482,9 @@
     list: listPage, all: allProducts, detail: detail, save: save,
     upload: upload, setPictures: setPictures, applySlots: applySlots, buildSaveBody: buildSaveBody,
     tags: tags, setSell: setSell, writeFields: writeFields,
-    setMain: setMain, addMain: addMain, delMain: delMain, moveMainFirst: moveMainFirst,
+    setMain: setMain, addMain: addMain, delMain: delMain, clearMain: clearMain, moveMainFirst: moveMainFirst,
     setMainOrder: setMainOrder, setDetailOrder: setDetailOrder,
-    addDetail: addDetail, delDetail: delDetail,
+    addDetail: addDetail, delDetail: delDetail, clearDetail: clearDetail,
     poi: poi, probe: probe,
     /* 给原生调用：执行一次调用并回报 */
     run: async function (rid, fn, args) {

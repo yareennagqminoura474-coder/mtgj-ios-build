@@ -346,6 +346,34 @@
       return JSON.stringify({ ok: items.length ? 1 : 0, items: items });
     },
     libCount: function (code) { return JSON.stringify({ n: libList(code).length }); },
+    libAll: function () {
+      var mp = {};
+      Object.keys(LIB).forEach(function (code) {
+        var n = 0; (LIB[code] || []).forEach(function (x) { if (x && x.file) n++; });
+        if (n) { if (!mp[code]) mp[code] = { code: code, m: 0, d: 0 }; mp[code].m = n; }
+      });
+      Object.keys(DETFILES).forEach(function (code) {
+        var v = DETFILES[code], n = 0;
+        if (v && v.length) n = v.length; else if (v) n = Object.keys(v).length;
+        if (n) { if (!mp[code]) mp[code] = { code: code, m: 0, d: 0 }; mp[code].d = n; }
+      });
+      var codes = Object.keys(mp).sort().map(function (k) { return mp[k]; });
+      var tm = 0, td = 0; codes.forEach(function (x) { tm += x.m; td += x.d; });
+      return JSON.stringify({ ok: 1, codes: codes, tm: tm, td: td });
+    },
+    libDetailPhotos: function (code) {
+      code = String(code || '');
+      var v = DETFILES[code], items = [];
+      if (v && v.length) {
+        v.forEach(function (x) { items.push({ name: x.name || '', file: x.file || '', pos: (x.pos != null ? x.pos : posOf(x.name || '', 'XD')) }); });
+      } else if (v) {
+        Object.keys(v).forEach(function (fn) {
+          items.push({ name: fn, file: fsUrl('无框详情图', code, fn), pos: posOf(fn, 'XD') });
+        });
+      }
+      items = items.filter(function (x) { return !!x.file; }).sort(function (a, b) { return (a.pos || 0) - (b.pos || 0); });
+      return JSON.stringify({ ok: items.length ? 1 : 0, items: items });
+    },
     backupStats: function () { return JSON.stringify({ main: mkBk(BKM), detail: mkBk(BKD) }); },
     backupDel: function (code, kind) {
       code = String(code || '');

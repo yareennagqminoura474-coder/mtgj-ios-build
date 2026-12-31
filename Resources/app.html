@@ -509,6 +509,28 @@ body.split #phBulkT{font-size:14px}
     <div id="bakStats" style="margin-top:8px;font-size:12px;line-height:1.7">点「刷新备份统计」查看主图备份、详情图备份各有几个商品、多少张、哪些还没备份。</div>
   </div>
   <div class="card">
+    <h3>商品库（账号云端：主图 + 详情图，按 UPC，换任何手机登录都能看）</h3>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" style="margin:0" onclick="libScan(true)">刷新商品库</button>
+      <button class="btn" style="margin:0" onclick="libMatchShop()">按 UPC 对库（本店有多少在库里）</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost" style="margin:0" onclick="libUploadLocal()">把本机备份传到云端</button>
+    </div>
+    <div id="libBox" style="margin-top:8px;font-size:12px;line-height:1.7">点「刷新商品库」看账号云端里所有 UPC、各有多少张主图 / 详情图（存在你的账号下，换手机登录也在）；点「按 UPC 对库」看本店商品有多少个在云端库里，再一键把云端的图铺到本店。上传主图/详情图时备份会自动传到云端；以前手机里已有的备份，点「把本机备份传到云端」补齐。</div>
+    <div id="libMatchBox" style="margin-top:6px;font-size:12px;line-height:1.7"></div>
+    <div id="libViewBox" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h3>云端同步（上传状态跟账号走，不用连同一 WiFi）</h3>
+    <div class="mt">主图 / 详情图 的「已上传 / 跳过」状态存在你的账号云端：手机、电脑（同一账号）改完自动对整个账号生效，换手机登录也一致，不用填地址、不用连同一个 WiFi。</div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn" style="margin:0" onclick="syncNow(true)">立即同步</button>
+      <button class="btn ghost" style="margin:0" onclick="syncPull(true)">从云端拉一次</button>
+    </div>
+    <div id="syncMsg" class="mt"></div>
+  </div>
+  <div class="card">
     <h3>上传后删相册原图</h3>
     <div class="row" style="align-items:center">
       <div style="flex:1;min-width:0">
@@ -704,7 +726,7 @@ body.split #phBulkT{font-size:14px}
     </div>
 
     <div class="card">
-      <h3>主图（第 1 张是封面 · 最多 8 张）</h3>
+      <h3>主图（第 1 张是封面 · 最多 8 张）<button class="mini" style="float:right;color:#c0392b;border-color:#f3c4be" onclick="clearAllMain()">清空全部</button></h3>
       <div class="pics" id="dMains"></div>
       <button class="btn" onclick="openPh('main')">从最近照片加主图（套框）</button>
       <button class="btn" onclick="openPh('mainraw')">从最近照片加主图（不套框）</button>
@@ -717,7 +739,7 @@ body.split #phBulkT{font-size:14px}
     </div>
 
     <div class="card">
-      <h3>详情图</h3>
+      <h3>详情图<button class="mini" style="float:right;color:#c0392b;border-color:#f3c4be" onclick="clearAllDetail()">清空全部</button></h3>
       <div class="pics" id="dDets"></div>
       <button class="btn" onclick="openPh('detail')">从最近照片加详情图（可多选）</button>
       <button class="btn ghost" onclick="pickFor('detail')">系统选择器（备选）</button>
@@ -893,6 +915,7 @@ function loadDupStat() {
 function saveDupStat() {
   try { localStorage.setItem(dupKey(), JSON.stringify(DUPSTAT)); } catch (e) { }
   try { localStorage.setItem(dupWhenKey(), JSON.stringify(DUPWHEN)); } catch (e) { }
+  try { syncSoon(); } catch (e) { }
 }
 function dupSaved(spu) { return DUPSTAT[String(spu)] || ""; }
 function markDUp(spu) {
@@ -956,6 +979,120 @@ function loadUpStat() {
 function saveUpStat() {
   try { localStorage.setItem(upStatKey(), JSON.stringify(UPSTAT)); } catch (e) { }
   try { localStorage.setItem(upWhenKey(), JSON.stringify(UPWHEN)); } catch (e) { }
+  try { syncSoon(); } catch (e) { }
+}
+/* ---------- 云端（账号级）：商品库 + 上传状态都跟账号走，换任何手机登录都能看到 ---------- */
+var _SYNC_T = 0, _SYNC_BUSY = false, _SYNC_LAST = "";
+function cloudCall(path, body, cb) {
+  accCall("cloud", { path: path, body: body || {} }, function (ok, d) {
+    if (!d || typeof d !== "object") d = { ok: false, message: "服务器返回不对" };
+    if (typeof cb === "function") cb(!!(ok && d.ok), d);
+  });
+}
+function cloudErrText(d) {
+  var m = (d && (d.message || d.error)) || "网络异常";
+  return String(m);
+}
+/* 上传状态同步（主图 + 详情图，按店铺分开存账号云端） */
+function syncPull(show) {
+  if (_SYNC_BUSY) return;
+  _SYNC_BUSY = true;
+  var msg = $("syncMsg");
+  cloudCall("/api/sync/get", {}, function (ok, d) {
+    _SYNC_BUSY = false;
+    if (!ok) { if (msg) msg.textContent = "云端同步读取失败：" + cloudErrText(d); if (show) toast("云端读取失败：" + cloudErrText(d)); return; }
+    var sh = (d.shops || {})[String(CFG.poi || "x")] || null;
+    var n = sh ? syncApply(sh) : 0;
+    var t = new Date();
+    _SYNC_LAST = "上次同步 " + (t.getHours() < 10 ? "0" : "") + t.getHours() + ":" + (t.getMinutes() < 10 ? "0" : "") + t.getMinutes() + (n ? ("，从云端补来 " + n + " 条状态") : "，云端一致");
+    if (msg) msg.textContent = _SYNC_LAST;
+    if (show) toast(n ? ("已从云端同步，补来 " + n + " 条状态") : "已和云端同步");
+  });
+}
+function syncNow(show) {
+  if (_SYNC_BUSY) return;
+  _SYNC_BUSY = true;
+  var msg = $("syncMsg");
+  cloudCall("/api/sync/save", syncPack(), function (ok, d) {
+    _SYNC_BUSY = false;
+    if (!ok) { var em = cloudErrText(d); _SYNC_LAST = "同步失败：" + em; if (msg) msg.textContent = _SYNC_LAST; if (show) toast("云端同步失败：" + em); return; }
+    var n = syncApply(d);
+    var t = new Date();
+    _SYNC_LAST = "上次同步 " + (t.getHours() < 10 ? "0" : "") + t.getHours() + ":" + (t.getMinutes() < 10 ? "0" : "") + t.getMinutes() + (n ? ("，从云端补来 " + n + " 条状态") : "，云端一致");
+    if (msg) msg.textContent = _SYNC_LAST;
+    if (show) toast("已和云端同步");
+  });
+}
+function syncSoon() {
+  if (_SYNC_BUSY) return;
+  clearTimeout(_SYNC_T);
+  _SYNC_T = setTimeout(function () { try { syncNow(false); } catch (e) { } }, 2500);
+}
+function syncLoadAddr() { if ($("syncMsg") && _SYNC_LAST) $("syncMsg").textContent = _SYNC_LAST; }
+/* ---------- 备份成功后自动传一份到「账号云端商品库」（排队慢慢传，失败稍后重试，断网关了重开还能续传） ---------- */
+var CQ = [], CQ_RUN = false, CQ_T = 0;
+function cqSave() { try { localStorage.setItem("mtgj_cq", JSON.stringify(CQ.slice(0, 60))); } catch (e) { } }
+function cqLoad() { try { var a = JSON.parse(localStorage.getItem("mtgj_cq") || "[]"); return (a && a.length) ? a : []; } catch (e) { return []; } }
+function cloudBakQueue(code, name, b64) {
+  var m = /^(ZS|XD)(\d+)-/.exec(String(name || ""));
+  if (!m || !code || !b64) return;
+  var kind = m[1] === "XD" ? "d" : "m", pos = parseInt(m[2], 10) || 0;
+  var key = String(code) + "|" + kind + "|" + pos;
+  for (var i = 0; i < CQ.length; i++) if (CQ[i].k === key) { CQ[i].b = b64; cqSave(); return; }
+  CQ.push({ k: key, code: String(code), kind: kind, pos: pos, b: b64 });
+  if (CQ.length > 60) CQ = CQ.slice(CQ.length - 60);
+  cqSave();
+  cqKick(1200);
+}
+function cqKick(ms) { clearTimeout(CQ_T); CQ_T = setTimeout(cqPump, ms || 800); }
+function cqPump() {
+  if (CQ_RUN) return;
+  if (!CQ.length) { CQ = cqLoad(); if (!CQ.length) return; }
+  var s = AUTH.state || {};
+  if (!s.loggedIn || !s.valid) return;
+  CQ_RUN = true;
+  var it = CQ[0];
+  cloudCall("/api/lib/upload", { code: it.code, kind: it.kind, pos: it.pos, data: it.b }, function (ok, d) {
+    CQ_RUN = false;
+    if (ok) {
+      for (var i = 0; i < CQ.length; i++) if (CQ[i].k === it.k) { CQ.splice(i, 1); break; }
+      cqSave();
+      cqKick(CQ.length ? 150 : 0);
+    } else {
+      if (d && (d.error === "bad_token" || d.error === "nologin" || d.error === "kicked" || d.error === "expired")) { cqSave(); return; }
+      cqKick(8000);
+    }
+  });
+}
+function syncPack() {
+  var now = Math.floor(Date.now() / 1000), m = {}, d = {};
+  Object.keys(UPSTAT).forEach(function (k) {
+    var s = UPSTAT[k]; if (s !== "up" && s !== "skip") return;
+    m[k] = { s: s, t: s === "up" ? (Math.floor((UPWHEN[k] || 0) / 1000) || now) : 0 };
+  });
+  Object.keys(DUPSTAT).forEach(function (k) {
+    var s = DUPSTAT[k]; if (s !== "up" && s !== "skip") return;
+    d[k] = { s: s, t: s === "up" ? (Math.floor((DUPWHEN[k] || 0) / 1000) || now) : 0 };
+  });
+  return { poi: CFG.poi || "x", main: m, detail: d };
+}
+function syncApply(sh) {
+  if (!sh) return 0;
+  function pull(src, ST, WN) {
+    var n = 0;
+    Object.keys(src || {}).forEach(function (k) {
+      var v = src[k] || {}, s = (typeof v === "string") ? v : v.s, t = (typeof v === "object" && v) ? (parseInt(v.t, 10) || 0) : 0;
+      if (s !== "up" && s !== "skip") return;
+      if (ST[k] === s) return;
+      ST[k] = s;
+      if (s === "up" && t) WN[k] = t * 1000; else delete WN[k];
+      n++;
+    });
+    return n;
+  }
+  var n = pull(sh.main, UPSTAT, UPWHEN) + pull(sh.detail, DUPSTAT, DUPWHEN);
+  if (n) { _SYNC_BUSY = true; try { saveUpStat(); saveDupStat(); } catch (e) { } _SYNC_BUSY = false; try { refreshUpStatUI(); renderList(); renderBatchList(); } catch (e) { } }
+  return n;
 }
 function upSaved(spu) { return UPSTAT[String(spu)] || ""; }
 /* 永久分类只看你做过的动作：已上传/跳过；本轮正在传、失败、配好待传都还不算已上传 */
@@ -2981,7 +3118,7 @@ function vTapOk() {
   if (VTAP.moved) return false;             /* 刚滑过：不打开大图 */
   return dt < 900;                          /* 长按也不打开 */
 }
-function vList(kind) { return kind === "main" ? PICS.mains : PICS.details; }
+function vList(kind) { return kind === "lib" ? LIBVF : (kind === "main" ? PICS.mains : PICS.details); }
 function vApply() {
   var im = $("vImg"); if (!im) return;
   im.style.transform = "translate(" + VZ.x + "px," + VZ.y + "px) scale(" + VZ.s + ")";
@@ -3291,6 +3428,33 @@ async function delDet(i) {
     PICS.details = arr || PICS.details; renderPics(); toast("已删除");
     await refreshPic(CUR.id, "detail");
   } catch (e) { toast(String(e.message || e)); }
+}
+/* 一键清空：把这一个商品的主图 / 详情图整组删掉（只动当前这个商品，不备份不还原） */
+async function clearAllMain() {
+  if (!CUR) return;
+  var n = PICS.mains.length;
+  if (!n) { toast("这个商品现在没有主图"); return; }
+  if (!confirm("把主图 " + n + " 张全部清掉？")) return;
+  $("dMsg").textContent = "正在清空主图…";
+  try {
+    var arr = await api("clearMain", [CUR.id, CFG.poi]);
+    PICS.mains = arr || []; renderPics(); toast("主图已清空");
+    await refreshPic(CUR.id);
+    $("dMsg").textContent = "主图已清空";
+  } catch (e) { $("dMsg").textContent = "清空主图失败：" + String(e.message || e); toast(String(e.message || e)); }
+}
+async function clearAllDetail() {
+  if (!CUR) return;
+  var n = PICS.details.length;
+  if (!n) { toast("这个商品现在没有详情图"); return; }
+  if (!confirm("把详情图 " + n + " 张全部清掉？")) return;
+  $("dMsg").textContent = "正在清空详情图…";
+  try {
+    var arr = await api("clearDetail", [CUR.id, CFG.poi]);
+    PICS.details = arr || []; renderPics(); toast("详情图已清空");
+    await refreshPic(CUR.id, "detail");
+    $("dMsg").textContent = "详情图已清空";
+  } catch (e) { $("dMsg").textContent = "清空详情图失败：" + String(e.message || e); toast(String(e.message || e)); }
 }
 
 /* ---------- 选图日志（设置页「一键自检」里能看到最近 8 条）+ iOS 原生读照片进度 ---------- */
@@ -5364,10 +5528,11 @@ function renderFailBox() {
     var tm = f.t ? (new Date(f.t).toLocaleTimeString().slice(0, 5)) : "";
     h += '<div style="border-top:1px dashed #f0d6d6;margin-top:6px;padding-top:6px;font-size:12px">' +
       '<div><b>' + esc((nameOf(p) || f.spu).slice(0, 18)) + '</b> · <span style="color:' + (f.side === "detail" ? "#7a3ea8" : "#a3193c") + ';font-weight:700">' + (f.side === "detail" ? "详情图" : "主图") + '</span>' +
-      (tm ? ' · ' + tm : '') + '</div>' +
+      ' · ' + ((f.grp || []).length || 0) + ' 张' + (tm ? ' · ' + tm : '') + '</div>' +
       '<div style="color:#c62828">原因：' + esc(String(f.msg || "上传失败").slice(0, 120)) + '</div>' +
       '<div class="row" style="margin-top:4px">' +
       '<button class="mini" style="color:#0e8a4f;font-weight:700" onclick="bulkRetryFail(\'' + k.replace(/'/g, "") + '\')">重试</button>' +
+      '<button class="mini" style="color:#2b6cb0;font-weight:700" onclick="bulkReselectFail(\'' + k.replace(/'/g, "") + '\')">重新选图</button>' +
       '<button class="mini" onclick="bulkRemoveFail(\'' + k.replace(/'/g, "") + '\')">移除</button></div></div>';
   });
   h += '<div class="mt" style="margin:6px 0 0">失败图（套好框的）和 失败清单.txt 都在：下载/美团商品管家/上传失败/</div></div>';
@@ -5395,6 +5560,28 @@ function bulkRetryAllFails() {
   toast("已把 " + keys.length + " 个失败项排上重试");
 }
 function bulkRemoveFail(key) { delete BULKFAIL[key]; saveBulkFail(); renderFailBox(); }
+/* 失败项「重新选图」（主图、详情图都能用）：把上次失败的那组清掉，直接打开相册按这个商品重选一遍，
+   选好点下面「保存这一组」就传；传成功后失败记录自动消失。想用回原来那几张就点「重试」。 */
+function bulkReselectFail(key) {
+  var f = BULKFAIL[key]; if (!f) return;
+  if (BULKRUN || BULKUPBUSY || UPBUSY) return toast("正在上传，等这一轮传完再选图");
+  var spu = String(f.spu || "");
+  if (!spu) return;
+  if (!prodById(spu)) return toast("这个商品不在当前列表里（筛选变了）：先切回全部商品再点");
+  var det = f.side === "detail", sNm = det ? "详情图" : "主图";
+  var old = (sideGrp(f.side)[spu] || []).slice();
+  sideGrp(f.side)[spu] = [];              /* 清掉上次失败那组：免得又勾上同样的图再失败一次（想用回旧图就点「重试」） */
+  /* 和分组卡「重选」一样走「只改这一组」：相册关掉/传完自动把原来的批量队列还原，不冲掉正在排的活 */
+  BULKONE = { q: (BULKQ || []).slice(), qi: BULKQI || 0, side: BULKSIDE || "main", spu: spu };
+  BULKQ = [spu]; BULKQI = 0;
+  BULKMODE = true; BKIND = "main";
+  BULKSIDE = f.side;
+  PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; AUTO_SEL_IDS = "";
+  try { renderBulkGroups(); renderBatchList(); } catch (e0) { }
+  var hint = /重复/.test(String(f.msg || "")) ? "。上次是「重复图」：别选和商品里已有的一样的图" : "";
+  toast("重新选" + sNm + "：上次那 " + old.length + " 张已清掉，选好点下面「保存这一组」" + hint);
+  openPh("bulk");
+}
 /* ---------- 批量重套新边框：拿「无框原图」里的主图备份，按当前店的新边框重新套框上传 ---------- */
 async function batchReframe() {
   if (!requireFeat("frame")) return;
@@ -6343,7 +6530,10 @@ function archCode(spu) {
   return upc || ("SPU" + String(spu));
 }
 function saveRawNative(code, name, b64) {
-  try { return (N && N.saveRaw) ? N.saveRaw(code, name, b64, "") : ""; } catch (e) { return ""; }
+  var r = "";
+  try { r = (N && N.saveRaw) ? N.saveRaw(code, name, b64, "") : ""; } catch (e) { r = ""; }
+  if (r) { try { cloudBakQueue(code, name, b64); } catch (e2) { } }
+  return r;
 }
 /* finalArr＝写进美团后返回的最终主图顺序；位次从那里取，保证 ZS 编号＝真实主图位次
    ids 返回 [{id,path}]：只有「相册里、有 MediaStore id」的图才参与自动删原图；商品库/系统选择器不删 */
@@ -6428,6 +6618,197 @@ function backupClean(kind, code) {
   try { n = parseInt(callNative("backupDel", String(code), kind === "detail" ? "detail" : "main") || "0", 10); } catch (e) { n = 0; }
   toast(n ? ("已清理 " + n + " 张" + (kind === "detail" ? "详情图" : "主图") + "备份") : "没删到文件");
   loadBackupStats();
+}
+/* ---------- 商品库：账号云端（主图 + 详情图按 UPC 存云端）；按 UPC 对库、一键上传 ---------- */
+var LIBS = { codes: [], byCode: {}, tm: 0, td: 0, match: null };
+function libScan(show) {
+  var box = $("libBox"); if (!box) return;
+  box.innerHTML = '<span class="mt">正在读取账号云端商品库…</span>';
+  cloudCall("/api/lib/list", {}, function (ok, d) {
+    if (!ok) { box.innerHTML = '<div class="mt" style="margin:0">读取云端商品库失败：' + esc(cloudErrText(d)) + '</div>'; if (show) toast("云端商品库读取失败：" + cloudErrText(d)); return; }
+    LIBS.codes = d.codes || []; LIBS.tm = d.tm || 0; LIBS.td = d.td || 0; LIBS.byCode = {}; LIBS.match = null;
+    LIBS.codes.forEach(function (x) { LIBS.byCode[String(x.code)] = x; });
+    if ($("libMatchBox")) $("libMatchBox").innerHTML = "";
+    libRender();
+    if (show) toast("云端商品库：" + LIBS.codes.length + " 个 UPC，主图 " + LIBS.tm + " 张，详情图 " + LIBS.td + " 张");
+  });
+}
+function libRender() {
+  var box = $("libBox"); if (!box) return;
+  if (!LIBS.codes.length) { box.innerHTML = '<div class="mt" style="margin:0">账号云端商品库里还没有图：上传主图/详情图时（备份开着）会自动传一份上来；以前手机里已有的备份，点上面「把本机备份传到云端」。</div>'; return; }
+  var h = '<div style="font-weight:700">账号云端：共 ' + LIBS.codes.length + ' 个 UPC · 主图 ' + LIBS.tm + ' 张 · 详情图 ' + LIBS.td + ' 张（换任何手机登录都能看）</div>';
+  h += '<div style="max-height:190px;overflow:auto;border:1px solid #f0f2f6;border-radius:8px;padding:6px 8px;margin-top:4px">';
+  LIBS.codes.slice(0, 300).forEach(function (x) {
+    var code = String(x.code);
+    h += '<div style="display:flex;align-items:center;gap:5px;padding:2px 0">' +
+      '<span style="flex:1;min-width:0;word-break:break-all">' + esc(code) + ' · 主 ' + (x.m | 0) + ' · 详 ' + (x.d | 0) + '</span>' +
+      ((x.m | 0) ? '<button class="mini" style="padding:2px 7px" onclick="libView(\'' + esc(code) + '\',\'main\')">主图</button>' : '') +
+      ((x.d | 0) ? '<button class="mini" style="padding:2px 7px" onclick="libView(\'' + esc(code) + '\',\'detail\')">详情图</button>' : '') +
+      '</div>';
+  });
+  h += '</div>';
+  if (LIBS.codes.length > 300) h += '<div class="mt">只列出前 300 个 UPC</div>';
+  box.innerHTML = h;
+}
+function libView(code, kind) {
+  var vb = $("libViewBox"); if (!vb) return;
+  var det = kind === "detail";
+  vb.innerHTML = '<div class="mt">正在从云端读取 ' + esc(code) + ' 的' + (det ? "详情图" : "主图") + '…</div>';
+  libFetchAll(code, det ? "d" : "m", function (items) {
+    if (!items) { vb.innerHTML = '<div class="mt">云端读取失败</div>'; LIBVF = []; return; }
+    if (!items.length) { vb.innerHTML = '<div class="mt">云端没有这个 UPC 的' + (det ? "详情图" : "主图") + '</div>'; LIBVF = []; return; }
+    items.sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+    LIBVF = items.map(function (it) { return it.data; });
+    vb.innerHTML = '<div class="mt" style="margin-bottom:4px">' + esc(code) + ' · ' + (det ? "详情图" : "主图") + ' ' + items.length + ' 张（账号云端，点图看大图）</div>' +
+      '<div class="grid">' + items.map(function (it, k) {
+        return '<div class="it" onclick="libBig(' + k + ')"><img loading="lazy" decoding="async" src="' + esc(it.data) + '"><div style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.66);color:#fff;font-size:11px;border-radius:4px;padding:0 4px">' + ((it.pos >= 0 ? it.pos : 0) + 1) + '</div></div>';
+      }).join("") + '</div>';
+  });
+}
+/* 从云端分页取完某个 UPC 的全部图：cb(items[{pos,data:"data:image/jpeg;base64,..."}])，失败 cb(null) */
+function libFetchAll(code, kind, cb) {
+  var acc = [], guard = 0;
+  function step(from) {
+    if (guard++ > 40) { cb(acc); return; }
+    cloudCall("/api/lib/imgs", { code: code, kind: kind, from: from, limit: 4 }, function (ok, d) {
+      if (!ok) { cb(null); return; }
+      (d.items || []).forEach(function (it) { acc.push({ pos: it.pos | 0, data: "data:image/jpeg;base64," + it.data }); });
+      if (d.next >= 0) step(d.next); else cb(acc);
+    });
+  }
+  step(0);
+}
+var LIBVF = [];
+function libBig(i) {
+  if (!LIBVF[i]) return;
+  VZ.on = true; VZ.kind = "lib"; VZ.i = i; VZ.s = 1; VZ.x = 0; VZ.y = 0;
+  $("vImg").src = LIBVF[i];
+  if ($("vIdx")) $("vIdx").textContent = "商品库 " + (i + 1) + "/" + LIBVF.length;
+  $("viewer").className = "viewer on";
+  vApply();
+}
+function libMatchShop() {
+  if ($("libMatchBox")) $("libMatchBox").innerHTML = '<div class="mt">正在读取账号云端商品库并对库…</div>';
+  cloudCall("/api/lib/list", {}, function (ok, d) {
+    if (!ok) { if ($("libMatchBox")) $("libMatchBox").innerHTML = '<div class="mt">读取云端商品库失败：' + esc(cloudErrText(d)) + '</div>'; toast("云端商品库读取失败：" + cloudErrText(d)); return; }
+    LIBS.codes = d.codes || []; LIBS.tm = d.tm || 0; LIBS.td = d.td || 0; LIBS.byCode = {};
+    LIBS.codes.forEach(function (x) { LIBS.byCode[String(x.code)] = x; });
+    try { libRender(); } catch (e) { }
+    libMatchShop2();
+  });
+}
+function libMatchShop2() {
+  var seen = {}, hit = [], miss = [], tot = 0;
+  (PROD || []).forEach(function (p) {
+    var code = archCode(p.id); if (!code || code.indexOf("SPU") === 0) return;
+    if (seen[code]) return; seen[code] = 1; tot++;
+    var x = LIBS.byCode[code];
+    if (x) hit.push({ spu: String(p.id), code: code, m: x.m | 0, d: x.d | 0 }); else miss.push(code);
+  });
+  LIBS.match = hit;
+  var hm = 0, hd = 0, both = 0;
+  hit.forEach(function (x) { if (x.m) hm++; if (x.d) hd++; if (x.m && x.d) both++; });
+  var box = $("libMatchBox"); if (!box) return;
+  var h = '<div style="font-weight:700;margin-top:4px">本店 ' + tot + ' 个有 UPC 的品：账号云端库里有 <b style="color:#0e8a4f">' + hit.length + '</b> 个（有主图 ' + hm + ' 个 / 有详情图 ' + hd + ' 个 / 都有 ' + both + ' 个），库里没有 ' + miss.length + ' 个</div>';
+  if (miss.length) h += '<div class="mt">库里没有的 UPC：' + esc(miss.slice(0, 12).join("、")) + (miss.length > 12 ? (" …共 " + miss.length + " 个") : "") + '</div>';
+  if (hit.length) {
+    h += '<div class="row" style="margin-top:6px">' +
+      '<button class="btn" style="margin:0" onclick="libPushMatched(\'main\')">一键传库里有的主图（' + hm + ' 个）</button>' +
+      '<button class="btn" style="margin:0" onclick="libPushMatched(\'detail\')">一键传库里有的详情图（' + hd + ' 个）</button></div>';
+    h += '<div class="mt">点完会先从云端把图取下来，再进后台改名排队上传（跟批量配图同一个上传队列，可直接切去拼多多干别的，进度在屏幕上方）。</div>';
+  }
+  box.innerHTML = h;
+  toast("对库完成：库里 " + hit.length + " 个，没有 " + miss.length + " 个");
+}
+function libPushMatched(side) {
+  var det = side === "detail";
+  if (!LIBS.match || !LIBS.match.length) { toast("先点「按 UPC 对库」"); return; }
+  if (BULKRUN || BULKUPBUSY) { toast("正在上传，等这一轮传完"); return; }
+  var grp = sideGrp(det ? "detail" : "main");
+  var list = LIBS.match.filter(function (x) { return det ? x.d : x.m; });
+  if (!list.length) { toast("云端库里没有可传的" + (det ? "详情图" : "主图")); return; }
+  toast("正在从云端取图…（共 " + list.length + " 个）");
+  var n = 0, no = 0, i = 0;
+  function nextOne() {
+    if (i >= list.length) {
+      toast("已把 " + n + " 个商品的「云端库里" + (det ? "详情图" : "主图") + "」排上上传" + (no ? "；" + no + " 个读不到图跳过" : ""));
+      try { renderBulkGroups(); renderBatchList(); } catch (e) { }
+      return;
+    }
+    var x = list[i++];
+    libFetchAll(x.code, det ? "d" : "m", function (items) {
+      if (!items || !items.length) { no++; nextOne(); return; }
+      items.sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+      items = items.slice(0, det ? DETMAX : 8);
+      grp[x.spu] = items.map(function (it) {
+        return { id: "lib:" + x.code + ":" + it.pos, pid: "lib:" + x.code, t: it.data, full: it.data, lib: it.data, path: "", name: x.code + "_" + it.pos + ".jpg" };
+      });
+      var sk = statKey(x.spu, det ? "detail" : "main");
+      BULKSTAT[sk] = "ready"; delete BULKERR[sk];
+      bulkQueueSide(x.spu, det ? "detail" : "main");
+      n++;
+      nextOne();
+    });
+  }
+  nextOne();
+}
+/* 把本机旧备份（下载/美团商品管家/无框原图、无框详情图）全部传到账号云端商品库 */
+function fileB64(fileUrl, cb) {
+  var b = "";
+  try { b = callNative("b64File", String(fileUrl || ""), ""); } catch (e) { b = ""; }
+  if (b && b.length > 16) { cb(b); return; }
+  try {
+    fetch(fileUrl).then(function (r) { return r.blob(); }).then(function (bl) {
+      var fr = new FileReader();
+      fr.onload = function () { var s = String(fr.result || ""); cb(s.indexOf(",") >= 0 ? s.split(",")[1] : ""); };
+      fr.onerror = function () { cb(""); };
+      fr.readAsDataURL(bl);
+    }).catch(function () { cb(""); });
+  } catch (e) { cb(""); }
+}
+function libUploadLocal() {
+  var o = {};
+  try { o = JSON.parse(callNative("libAll", "", "") || "{}") || {}; } catch (e) { o = {}; }
+  var codes = o.codes || [];
+  var jobs = [];
+  codes.forEach(function (x) { if (x.m) jobs.push({ code: String(x.code), kind: "m" }); if (x.d) jobs.push({ code: String(x.code), kind: "d" }); });
+  if (!jobs.length) { toast("本机没有备份可传"); return; }
+  var box = $("libBox");
+  var done = 0, total = jobs.length, up = 0, fail = 0;
+  function head(txt) { if (box) box.innerHTML = '<div class="mt" style="margin:0">' + esc(txt) + '</div>'; }
+  head("正在把本机备份传到云端 0/" + total + " 个 UPC…");
+  function nextJob() {
+    if (done >= total) {
+      toast("本机备份已传云端：成功 " + (total - fail) + " 组，失败 " + fail + " 组");
+      libScan(false);
+      return;
+    }
+    var j = jobs[done];
+    var p = {};
+    try { p = JSON.parse(callNative(j.kind === "d" ? "libDetailPhotos" : "libPhotos", j.code, "") || "{}"); } catch (e) { p = {}; }
+    var items = (p.items || []).slice().sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+    var k = 0, bad = false;
+    function nextImg() {
+      if (k >= items.length) {
+        done++;
+        if (bad) fail++;
+        head("正在把本机备份传到云端 " + done + "/" + total + " 个 UPC（共传 " + up + " 张）…");
+        setTimeout(nextJob, 30);
+        return;
+      }
+      var it = items[k++];
+      fileB64(it.file, function (b64) {
+        if (!b64) { bad = true; nextImg(); return; }
+        cloudCall("/api/lib/upload", { code: j.code, kind: j.kind, pos: it.pos | 0, data: b64 }, function (ok) {
+          if (ok) up++; else bad = true;
+          head("正在把本机备份传到云端 " + done + "/" + total + " 个 UPC（共传 " + up + " 张）…");
+          nextImg();
+        });
+      });
+    }
+    nextImg();
+  }
+  nextJob();
 }
 /* ---------- 压缩包一键套框上传（按文件名匹配商品：ZS0-条形码 / 商品名 / SKU码） ---------- */
 var ZB = { tok: "", items: [], plan: null, zipName: "", zips: [], errs: [], busy: false, failDir: "" };
@@ -7223,7 +7604,7 @@ function tab(n) {
   $("p4").className = "wrap" + (n === 4 ? "" : " hide");
   if (n === 1) renderList();
   if (n === 2) { renderBatchList(); renderBulkGroups(); refreshBulkFrameBtn(); }
-  if (n === 4) { try { loadBackupStats(); } catch (e4) { } }
+  if (n === 4) { try { loadBackupStats(); } catch (e4) { } try { syncLoadAddr(); if ($("syncMsg") && _SYNC_LAST) $("syncMsg").textContent = _SYNC_LAST; } catch (e5) { } }
   window.scrollTo(0, 0);
 }
 function jumpUpload() {
@@ -7304,6 +7685,7 @@ window.__onLogin = function (ok, newPoi) {
 function bootAfterAuth() {
   loadCfg();
   loadUpStat();
+  try { setTimeout(function () { try { syncPull(false); } catch (e) { } }, 2500); setTimeout(function () { try { cqKick(300); } catch (e2) { } }, 5000); } catch (e) { }
   try { callNative("migrateDetail", "", ""); } catch (eM) { }   /* 旧版混在「无框原图」里的 XD 详情图备份自动挪到独立的「无框详情图」 */
   loadReal();
   loadStores();
