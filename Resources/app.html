@@ -509,15 +509,19 @@ body.split #phBulkT{font-size:14px}
     <div id="bakStats" style="margin-top:8px;font-size:12px;line-height:1.7">点「刷新备份统计」查看主图备份、详情图备份各有几个商品、多少张、哪些还没备份。</div>
   </div>
   <div class="card">
-    <h3>商品库（账号云端：主图 + 详情图，按 UPC，换任何手机登录都能看）</h3>
+    <h3>商品库（公共库：所有用户登录都能看、能搜、能按 UPC 套用）</h3>
     <div class="row" style="margin-top:8px">
       <button class="btn ghost" style="margin:0" onclick="libScan(true)">刷新商品库</button>
       <button class="btn" style="margin:0" onclick="libMatchShop()">按 UPC 对库（本店有多少在库里）</button>
     </div>
     <div class="row" style="margin-top:6px">
-      <button class="btn ghost" style="margin:0" onclick="libUploadLocal()">把本机备份传到云端</button>
+      <input id="libKw" placeholder="搜 UPC / 条形码（输几位数字就行）" style="flex:1;min-width:0" oninput="libRender()">
+      <button class="btn ghost" style="margin:0" onclick="libRender()">搜索</button>
     </div>
-    <div id="libBox" style="margin-top:8px;font-size:12px;line-height:1.7">点「刷新商品库」看账号云端里所有 UPC、各有多少张主图 / 详情图（存在你的账号下，换手机登录也在）；点「按 UPC 对库」看本店商品有多少个在云端库里，再一键把云端的图铺到本店。上传主图/详情图时备份会自动传到云端；以前手机里已有的备份，点「把本机备份传到云端」补齐。</div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost" style="margin:0" onclick="libUploadLocal()">把本机备份传到公共库</button>
+    </div>
+    <div id="libBox" style="margin-top:8px;font-size:12px;line-height:1.7">这是所有人共用的公共商品库（存在软件云端）：谁登录都能看、能搜。点「刷新商品库」列出库里所有 UPC、各有多少张主图 / 详情图，上面搜索框输 UPC 就能搜；点「按 UPC 对库」看本店商品有多少个库里有图，再一键把库里的图铺到本店。上传主图/详情图时（备份开着）会自动进公共库；以前手机里已有的备份，点「把本机备份传到公共库」补齐，别人也能搜到用。</div>
     <div id="libMatchBox" style="margin-top:6px;font-size:12px;line-height:1.7"></div>
     <div id="libViewBox" style="margin-top:6px"></div>
   </div>
@@ -1000,7 +1004,7 @@ function syncPull(show) {
   var msg = $("syncMsg");
   cloudCall("/api/sync/get", {}, function (ok, d) {
     _SYNC_BUSY = false;
-    if (!ok) { if (msg) msg.textContent = "云端同步读取失败：" + cloudErrText(d); if (show) toast("云端读取失败：" + cloudErrText(d)); return; }
+    if (!ok) { if (msg) msg.textContent = "云端同步读取失败：" + cloudErrText(d); if (show) toast("云端同步读取失败：" + cloudErrText(d)); return; }
     var sh = (d.shops || {})[String(CFG.poi || "x")] || null;
     var n = sh ? syncApply(sh) : 0;
     var t = new Date();
@@ -1029,7 +1033,7 @@ function syncSoon() {
   _SYNC_T = setTimeout(function () { try { syncNow(false); } catch (e) { } }, 2500);
 }
 function syncLoadAddr() { if ($("syncMsg") && _SYNC_LAST) $("syncMsg").textContent = _SYNC_LAST; }
-/* ---------- 备份成功后自动传一份到「账号云端商品库」（排队慢慢传，失败稍后重试，断网关了重开还能续传） ---------- */
+/* ---------- 备份成功后自动传一份到「公共商品库」（排队慢慢传，失败稍后重试，断网关了重开还能续传） ---------- */
 var CQ = [], CQ_RUN = false, CQ_T = 0;
 function cqSave() { try { localStorage.setItem("mtgj_cq", JSON.stringify(CQ.slice(0, 60))); } catch (e) { } }
 function cqLoad() { try { var a = JSON.parse(localStorage.getItem("mtgj_cq") || "[]"); return (a && a.length) ? a : []; } catch (e) { return []; } }
@@ -5609,51 +5613,65 @@ async function batchReframe() {
   renderBulkGroups(); renderBatchList();
   toast("已排上 " + n + " 个商品按新边框重套上传" + (no ? "；" + no + " 个没有主图备份，跳过" : ""));
 }
-/* 单品详情页：按当前商品 UPC 取商品库存档，直接替换主图（不套框，适合换店复用同一组图） */
+/* 单品详情页：按当前商品 UPC 去公共商品库取主图，直接替换（不套框，适合换店复用同一组图） */
 function libToMain() {
   if (!requireFeat("main_upload")) return;
   if (!CUR) return toast("先打开一个商品");
-  var code = archCode(CUR.id), o = {};
-  try { o = JSON.parse(callNative("libPhotos", code) || "{}"); } catch (e) { o = {}; }
-  var items = (o.items || []).slice().sort(function (a, b) { return (a.pos || 0) - (b.pos || 0); }).slice(0, 8);
-  if (!items.length) return toast("商品库没有这个 UPC 的存档图：" + code);
-  var list = items.map(function (it) {
-    return { id: "lib:" + code + ":" + it.pos, pid: "lib:" + code, t: it.file, full: it.file, lib: it.file, path: "", name: it.name };
+  var code = archCode(CUR.id);
+  toast("正在从公共商品库取图…");
+  libFetchAll(code, "m", function (items) {
+    if (!items || !items.length) return toast("公共商品库里没有这个 UPC 的主图：" + code);
+    items.sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+    var list = items.slice(0, 8).map(function (it) {
+      return { id: "lib:" + code + ":" + it.pos, pid: "lib:" + code, t: it.data, full: it.data, lib: it.data, path: "", name: code + "_" + it.pos + ".jpg" };
+    });
+    toast("公共商品库找到 " + list.length + " 张，开始替换主图…");
+    uploadEntries("mainraw", list, false);
   });
-  toast("商品库找到 " + list.length + " 张，开始替换主图…");
-  uploadEntries("mainraw", list, false);
 }
-/* 商品库：按当前商品 UPC，去找以前存过的 ZS0～ZS7 原图，有图就自动配好并后台上传 */
-async function bulkFromLib() {
+/* 商品库一键配图：按商品 UPC 去公共商品库取主图，有图就自动排上后台上传 */
+function bulkFromLib() {
   var ids = selectedIds();
   if (!ids.length) return toast("先在上面勾商品，再点「从商品库配图」");
   if (BULKRUN || BULKUPBUSY) return toast("正在上传，等这一轮完再用商品库");
   BULKSIDE = "main"; BULKSOLO = ""; BKIND = "main";
   BULKQ = ids.slice(); BULKMODE = false; BULKDELIDS = {}; BULKQI = 0;
-  var hit = 0, miss = 0;
+  var todo = [];
   for (var i = 0; i < ids.length; i++) {
-    var spu = String(ids[i]);
-    if (bulkStatOf(spu) === "uploaded") continue;                 /* 已经传过的别重配 */
-    var g0 = BULKGRP[spu];
+    var spu0 = String(ids[i]);
+    if (bulkStatOf(spu0) === "uploaded") continue;              /* 已经传过的别重配 */
+    var g0 = BULKGRP[spu0];
     if (g0 && g0.length) continue;                              /* 手配过的不覆盖，只补空组 */
-    var code = archCode(spu), o = {};
-    try { o = JSON.parse(callNative("libPhotos", code) || "{}"); } catch (e) { o = {}; }
-    var items = (o.items || []).slice().sort(function (a, b) { return (a.pos || 0) - (b.pos || 0); });
-    if (items.length) {
-      BULKGRP[spu] = items.map(function (it) {
-        return { id: "lib:" + code + ":" + it.pos, pid: "lib:" + code, t: it.file, full: it.file, lib: it.file, path: "", name: it.name };
-      });
-      BULKSTAT[spu] = "ready"; delete BULKERR[spu];
-      hit++;
-      bulkQueueSide(spu, "main");                               /* 配好即传，仍是原来的后台队列 */
-    } else {
-      BULKSTAT[spu] = "skip"; BULKERR[spu] = "商品库没有这个 UPC 的原图";
-      markSkip(spu);
-      miss++;
-    }
+    todo.push(spu0);
   }
-  renderBulkGroups(); renderBatchList(); bulkPickSummary();
-  toast("商品库配图：" + hit + " 个找到图，已开始后台上传；" + miss + " 个库里没有图");
+  if (!todo.length) return toast("没有要补图的商品（都已上传或手配过了）");
+  toast("正在从公共商品库取图…（共 " + todo.length + " 个）");
+  var hit = 0, miss = 0, k = 0;
+  function nextOne() {
+    if (k >= todo.length) {
+      try { renderBulkGroups(); renderBatchList(); bulkPickSummary(); } catch (e) { }
+      toast("公共商品库配图：" + hit + " 个找到图，已开始后台上传；" + miss + " 个库里没有图");
+      return;
+    }
+    var spu = todo[k++], code = archCode(spu);
+    libFetchAll(code, "m", function (items) {
+      if (items && items.length) {
+        items.sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+        BULKGRP[spu] = items.slice(0, 8).map(function (it) {
+          return { id: "lib:" + code + ":" + it.pos, pid: "lib:" + code, t: it.data, full: it.data, lib: it.data, path: "", name: code + "_" + it.pos + ".jpg" };
+        });
+        BULKSTAT[spu] = "ready"; delete BULKERR[spu];
+        hit++;
+        bulkQueueSide(spu, "main");                             /* 配好即传，仍是原来的后台队列 */
+      } else {
+        BULKSTAT[spu] = "skip"; BULKERR[spu] = "公共商品库里没有这个 UPC 的主图";
+        markSkip(spu);
+        miss++;
+      }
+      nextOne();
+    });
+  }
+  nextOne();
 }
 
 /* ---------- 补缺图：8 张只传了几张，把还在相册里的那几张找回来 ---------- */
@@ -6619,26 +6637,32 @@ function backupClean(kind, code) {
   toast(n ? ("已清理 " + n + " 张" + (kind === "detail" ? "详情图" : "主图") + "备份") : "没删到文件");
   loadBackupStats();
 }
-/* ---------- 商品库：账号云端（主图 + 详情图按 UPC 存云端）；按 UPC 对库、一键上传 ---------- */
+/* ---------- 商品库：公共库（主图 + 详情图按 UPC 存在服务器，所有用户共享）；可搜索、按 UPC 对库、一键上传 ---------- */
 var LIBS = { codes: [], byCode: {}, tm: 0, td: 0, match: null };
 function libScan(show) {
   var box = $("libBox"); if (!box) return;
-  box.innerHTML = '<span class="mt">正在读取账号云端商品库…</span>';
+  box.innerHTML = '<span class="mt">正在读取公共商品库…</span>';
   cloudCall("/api/lib/list", {}, function (ok, d) {
-    if (!ok) { box.innerHTML = '<div class="mt" style="margin:0">读取云端商品库失败：' + esc(cloudErrText(d)) + '</div>'; if (show) toast("云端商品库读取失败：" + cloudErrText(d)); return; }
+    if (!ok) { box.innerHTML = '<div class="mt" style="margin:0">读取公共商品库失败：' + esc(cloudErrText(d)) + '</div>'; if (show) toast("公共商品库读取失败：" + cloudErrText(d)); return; }
     LIBS.codes = d.codes || []; LIBS.tm = d.tm || 0; LIBS.td = d.td || 0; LIBS.byCode = {}; LIBS.match = null;
     LIBS.codes.forEach(function (x) { LIBS.byCode[String(x.code)] = x; });
     if ($("libMatchBox")) $("libMatchBox").innerHTML = "";
     libRender();
-    if (show) toast("云端商品库：" + LIBS.codes.length + " 个 UPC，主图 " + LIBS.tm + " 张，详情图 " + LIBS.td + " 张");
+    if (show) toast("公共商品库：" + LIBS.codes.length + " 个 UPC，主图 " + LIBS.tm + " 张，详情图 " + LIBS.td + " 张");
   });
 }
 function libRender() {
   var box = $("libBox"); if (!box) return;
-  if (!LIBS.codes.length) { box.innerHTML = '<div class="mt" style="margin:0">账号云端商品库里还没有图：上传主图/详情图时（备份开着）会自动传一份上来；以前手机里已有的备份，点上面「把本机备份传到云端」。</div>'; return; }
-  var h = '<div style="font-weight:700">账号云端：共 ' + LIBS.codes.length + ' 个 UPC · 主图 ' + LIBS.tm + ' 张 · 详情图 ' + LIBS.td + ' 张（换任何手机登录都能看）</div>';
+  if (!LIBS.codes.length) { box.innerHTML = '<div class="mt" style="margin:0">公共商品库里还没有图：上传主图/详情图时（备份开着）会自动传一份进来；本机以前已有的备份，点上面「把本机备份传到公共库」。</div>'; return; }
+  var kw = "";
+  try { kw = String(($("libKw") && $("libKw").value) || "").replace(/\s+/g, ""); } catch (e) { kw = ""; }
+  var list = LIBS.codes;
+  if (kw) list = LIBS.codes.filter(function (x) { return String(x.code).indexOf(kw) >= 0; });
+  var h = '<div style="font-weight:700">公共商品库：共 ' + LIBS.codes.length + ' 个 UPC · 主图 ' + LIBS.tm + ' 张 · 详情图 ' + LIBS.td + ' 张（所有用户共享，谁登录都能看）</div>';
+  if (kw) h += '<div class="mt" style="margin:2px 0 0">搜「' + esc(kw) + '」找到 ' + list.length + ' 个 UPC</div>';
+  if (!list.length) { box.innerHTML = h + '<div class="mt" style="margin:0">公共商品库里没有这个 UPC：说明还没人传过这个条码的图。你把它配好图上传（备份开着）就会进公共库，别人也能搜到用。</div>'; return; }
   h += '<div style="max-height:190px;overflow:auto;border:1px solid #f0f2f6;border-radius:8px;padding:6px 8px;margin-top:4px">';
-  LIBS.codes.slice(0, 300).forEach(function (x) {
+  list.slice(0, 300).forEach(function (x) {
     var code = String(x.code);
     h += '<div style="display:flex;align-items:center;gap:5px;padding:2px 0">' +
       '<span style="flex:1;min-width:0;word-break:break-all">' + esc(code) + ' · 主 ' + (x.m | 0) + ' · 详 ' + (x.d | 0) + '</span>' +
@@ -6647,19 +6671,19 @@ function libRender() {
       '</div>';
   });
   h += '</div>';
-  if (LIBS.codes.length > 300) h += '<div class="mt">只列出前 300 个 UPC</div>';
+  if (list.length > 300) h += '<div class="mt">只列出前 300 个 UPC，要用搜索框搜具体 UPC</div>';
   box.innerHTML = h;
 }
 function libView(code, kind) {
   var vb = $("libViewBox"); if (!vb) return;
   var det = kind === "detail";
-  vb.innerHTML = '<div class="mt">正在从云端读取 ' + esc(code) + ' 的' + (det ? "详情图" : "主图") + '…</div>';
+  vb.innerHTML = '<div class="mt">正在从公共商品库读取 ' + esc(code) + ' 的' + (det ? "详情图" : "主图") + '…</div>';
   libFetchAll(code, det ? "d" : "m", function (items) {
-    if (!items) { vb.innerHTML = '<div class="mt">云端读取失败</div>'; LIBVF = []; return; }
-    if (!items.length) { vb.innerHTML = '<div class="mt">云端没有这个 UPC 的' + (det ? "详情图" : "主图") + '</div>'; LIBVF = []; return; }
+    if (!items) { vb.innerHTML = '<div class="mt">公共商品库读取失败</div>'; LIBVF = []; return; }
+    if (!items.length) { vb.innerHTML = '<div class="mt">公共商品库里没有这个 UPC 的' + (det ? "详情图" : "主图") + '</div>'; LIBVF = []; return; }
     items.sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
     LIBVF = items.map(function (it) { return it.data; });
-    vb.innerHTML = '<div class="mt" style="margin-bottom:4px">' + esc(code) + ' · ' + (det ? "详情图" : "主图") + ' ' + items.length + ' 张（账号云端，点图看大图）</div>' +
+    vb.innerHTML = '<div class="mt" style="margin-bottom:4px">' + esc(code) + ' · ' + (det ? "详情图" : "主图") + ' ' + items.length + ' 张（公共商品库，点图看大图）</div>' +
       '<div class="grid">' + items.map(function (it, k) {
         return '<div class="it" onclick="libBig(' + k + ')"><img loading="lazy" decoding="async" src="' + esc(it.data) + '"><div style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.66);color:#fff;font-size:11px;border-radius:4px;padding:0 4px">' + ((it.pos >= 0 ? it.pos : 0) + 1) + '</div></div>';
       }).join("") + '</div>';
@@ -6688,9 +6712,9 @@ function libBig(i) {
   vApply();
 }
 function libMatchShop() {
-  if ($("libMatchBox")) $("libMatchBox").innerHTML = '<div class="mt">正在读取账号云端商品库并对库…</div>';
+  if ($("libMatchBox")) $("libMatchBox").innerHTML = '<div class="mt">正在读取公共商品库并对库…</div>';
   cloudCall("/api/lib/list", {}, function (ok, d) {
-    if (!ok) { if ($("libMatchBox")) $("libMatchBox").innerHTML = '<div class="mt">读取云端商品库失败：' + esc(cloudErrText(d)) + '</div>'; toast("云端商品库读取失败：" + cloudErrText(d)); return; }
+    if (!ok) { if ($("libMatchBox")) $("libMatchBox").innerHTML = '<div class="mt">读取公共商品库失败：' + esc(cloudErrText(d)) + '</div>'; toast("公共商品库读取失败：" + cloudErrText(d)); return; }
     LIBS.codes = d.codes || []; LIBS.tm = d.tm || 0; LIBS.td = d.td || 0; LIBS.byCode = {};
     LIBS.codes.forEach(function (x) { LIBS.byCode[String(x.code)] = x; });
     try { libRender(); } catch (e) { }
@@ -6709,7 +6733,7 @@ function libMatchShop2() {
   var hm = 0, hd = 0, both = 0;
   hit.forEach(function (x) { if (x.m) hm++; if (x.d) hd++; if (x.m && x.d) both++; });
   var box = $("libMatchBox"); if (!box) return;
-  var h = '<div style="font-weight:700;margin-top:4px">本店 ' + tot + ' 个有 UPC 的品：账号云端库里有 <b style="color:#0e8a4f">' + hit.length + '</b> 个（有主图 ' + hm + ' 个 / 有详情图 ' + hd + ' 个 / 都有 ' + both + ' 个），库里没有 ' + miss.length + ' 个</div>';
+  var h = '<div style="font-weight:700;margin-top:4px">本店 ' + tot + ' 个有 UPC 的品：公共商品库里有 <b style="color:#0e8a4f">' + hit.length + '</b> 个（有主图 ' + hm + ' 个 / 有详情图 ' + hd + ' 个 / 都有 ' + both + ' 个），库里没有 ' + miss.length + ' 个</div>';
   if (miss.length) h += '<div class="mt">库里没有的 UPC：' + esc(miss.slice(0, 12).join("、")) + (miss.length > 12 ? (" …共 " + miss.length + " 个") : "") + '</div>';
   if (hit.length) {
     h += '<div class="row" style="margin-top:6px">' +
@@ -6726,12 +6750,12 @@ function libPushMatched(side) {
   if (BULKRUN || BULKUPBUSY) { toast("正在上传，等这一轮传完"); return; }
   var grp = sideGrp(det ? "detail" : "main");
   var list = LIBS.match.filter(function (x) { return det ? x.d : x.m; });
-  if (!list.length) { toast("云端库里没有可传的" + (det ? "详情图" : "主图")); return; }
-  toast("正在从云端取图…（共 " + list.length + " 个）");
+  if (!list.length) { toast("公共商品库里没有可传的" + (det ? "详情图" : "主图")); return; }
+  toast("正在从公共商品库取图…（共 " + list.length + " 个）");
   var n = 0, no = 0, i = 0;
   function nextOne() {
     if (i >= list.length) {
-      toast("已把 " + n + " 个商品的「云端库里" + (det ? "详情图" : "主图") + "」排上上传" + (no ? "；" + no + " 个读不到图跳过" : ""));
+      toast("已把 " + n + " 个商品的「公共库里的" + (det ? "详情图" : "主图") + "」排上上传" + (no ? "；" + no + " 个读不到图跳过" : ""));
       try { renderBulkGroups(); renderBatchList(); } catch (e) { }
       return;
     }
@@ -6752,7 +6776,7 @@ function libPushMatched(side) {
   }
   nextOne();
 }
-/* 把本机旧备份（下载/美团商品管家/无框原图、无框详情图）全部传到账号云端商品库 */
+/* 把本机旧备份（下载/美团商品管家/无框原图、无框详情图）全部传到公共商品库 */
 function fileB64(fileUrl, cb) {
   var b = "";
   try { b = callNative("b64File", String(fileUrl || ""), ""); } catch (e) { b = ""; }
@@ -6771,45 +6795,59 @@ function libUploadLocal() {
   try { o = JSON.parse(callNative("libAll", "", "") || "{}") || {}; } catch (e) { o = {}; }
   var codes = o.codes || [];
   var jobs = [];
-  codes.forEach(function (x) { if (x.m) jobs.push({ code: String(x.code), kind: "m" }); if (x.d) jobs.push({ code: String(x.code), kind: "d" }); });
+  codes.forEach(function (x) { if (x.m) jobs.push({ code: String(x.code), kind: "m", n: x.m | 0 }); if (x.d) jobs.push({ code: String(x.code), kind: "d", n: x.d | 0 }); });
   if (!jobs.length) { toast("本机没有备份可传"); return; }
   var box = $("libBox");
-  var done = 0, total = jobs.length, up = 0, fail = 0;
+  var done = 0, total = jobs.length, up = 0, fail = 0, had = 0, skipped = 0;
   function head(txt) { if (box) box.innerHTML = '<div class="mt" style="margin:0">' + esc(txt) + '</div>'; }
-  head("正在把本机备份传到云端 0/" + total + " 个 UPC…");
-  function nextJob() {
-    if (done >= total) {
-      toast("本机备份已传云端：成功 " + (total - fail) + " 组，失败 " + fail + " 组");
-      libScan(false);
-      return;
-    }
-    var j = jobs[done];
-    var p = {};
-    try { p = JSON.parse(callNative(j.kind === "d" ? "libDetailPhotos" : "libPhotos", j.code, "") || "{}"); } catch (e) { p = {}; }
-    var items = (p.items || []).slice().sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
-    var k = 0, bad = false;
-    function nextImg() {
-      if (k >= items.length) {
-        done++;
-        if (bad) fail++;
-        head("正在把本机备份传到云端 " + done + "/" + total + " 个 UPC（共传 " + up + " 张）…");
-        setTimeout(nextJob, 30);
+  head("正在核对公共库里已有的图…");
+  cloudCall("/api/lib/list", {}, function (ok0, d0) {
+    var have = {};
+    if (ok0) (d0.codes || []).forEach(function (x) { have[String(x.code)] = { m: x.m | 0, d: x.d | 0 }; });
+    function stat(txt) { head(txt + "（新传 " + up + " 张，公共库原先已有 " + had + " 组" + (fail ? ("，失败 " + fail + " 组") : "") + "）"); }
+    function nextJob() {
+      if (done >= total) {
+        toast("本机备份已传到公共库：新传 " + up + " 张，公共库原先已有 " + had + " 组，跳过 " + skipped + " 组" + (fail ? ("，失败 " + fail + " 组") : ""));
+        libScan(false);
         return;
       }
-      var it = items[k++];
-      fileB64(it.file, function (b64) {
-        if (!b64) { bad = true; nextImg(); return; }
-        cloudCall("/api/lib/upload", { code: j.code, kind: j.kind, pos: it.pos | 0, data: b64 }, function (ok) {
-          if (ok) up++; else bad = true;
-          head("正在把本机备份传到云端 " + done + "/" + total + " 个 UPC（共传 " + up + " 张）…");
-          nextImg();
+      var j = jobs[done];
+      var hv = have[j.code];
+      if (hv && (j.kind === "m" ? hv.m : hv.d) >= j.n) {   /* 公共库里这个 UPC 这个类型已经齐了：跳过，断了重点不用从头传 */
+        had++; skipped++; done++;
+        stat("正在把本机备份传到公共库 " + done + "/" + total + " 个 UPC");
+        setTimeout(nextJob, 10);
+        return;
+      }
+      var p = {};
+      try { p = JSON.parse(callNative(j.kind === "d" ? "libDetailPhotos" : "libPhotos", j.code, "") || "{}"); } catch (e) { p = {}; }
+      var items = (p.items || []).slice().sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+      var k = 0, bad = false;
+      function nextImg() {
+        if (k >= items.length) {
+          done++;
+          if (bad) fail++;
+          stat("正在把本机备份传到公共库 " + done + "/" + total + " 个 UPC");
+          setTimeout(nextJob, 30);
+          return;
+        }
+        var it = items[k++];
+        fileB64(it.file, function (b64) {
+          if (!b64) { bad = true; nextImg(); return; }
+          cloudCall("/api/lib/upload", { code: j.code, kind: j.kind, pos: it.pos | 0, data: b64 }, function (ok) {
+            if (ok) up++; else bad = true;
+            stat("正在把本机备份传到公共库 " + done + "/" + total + " 个 UPC");
+            nextImg();
+          });
         });
-      });
+      }
+      nextImg();
     }
-    nextImg();
-  }
-  nextJob();
+    stat("正在把本机备份传到公共库 0/" + total + " 个 UPC");
+    nextJob();
+  });
 }
+
 /* ---------- 压缩包一键套框上传（按文件名匹配商品：ZS0-条形码 / 商品名 / SKU码） ---------- */
 var ZB = { tok: "", items: [], plan: null, zipName: "", zips: [], errs: [], busy: false, failDir: "" };
 
