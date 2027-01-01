@@ -3101,7 +3101,7 @@ async function openDetail(id) {
     } else $("dMsg").textContent = "读详情失败：" + String(e.message || e);
   }
 }
-function closeSheet() { $("sheet").className = "sheet"; clearDetailState(); try { autoCheckLater(); } catch (e) { } }
+function closeSheet() { $("sheet").className = "sheet"; clearDetailState(); try { autoCheckLater(); } catch (e) { } try { toTopShow(); } catch (eTT2) { } }
 
 function coverTip() { toast("这张已经是封面 —— 想换封面，点别的照片下面的「设封面」"); }
 function renderPics() {
@@ -5553,7 +5553,10 @@ function bulkCard(spu, i) {
     return h;
   }
   return '<div style="border:1px solid #eef0f4;border-radius:12px;padding:10px;margin-bottom:8px">' +
-    '<div style="font-size:14px;font-weight:600">' + (i + 1) + '. ' + esc((nameOf(p) || spu).slice(0, 22)) + '</div>' +
+    '<div style="display:flex;align-items:center;gap:6px">' +
+    '<div style="flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (i + 1) + '. ' + esc((nameOf(p) || spu).slice(0, 22)) + '</div>' +
+    '<button class="mini" style="flex:none;color:#7a3ea8;font-weight:700" onclick="openDetail(\'' + spu + '\')">看商品详情</button>' +
+    '</div>' +
     block("main") + block("detail") + '</div>';
 }
 var BGGROW = 0;   /* 批量分组卡一次最多画 24 张，剩下点「显示更多」再加：几百张卡一次画 = 一万多节点，整个 App 都卡 */
@@ -5753,6 +5756,7 @@ function renderFailBox() {
       '<div class="row" style="margin-top:4px">' +
       '<button class="mini" style="color:#0e8a4f;font-weight:700" onclick="bulkRetryFail(\'' + k.replace(/'/g, "") + '\')">重试</button>' +
       '<button class="mini" style="color:#2b6cb0;font-weight:700" onclick="bulkReselectFail(\'' + k.replace(/'/g, "") + '\')">重新选图</button>' +
+      '<button class="mini" style="color:#7a3ea8;font-weight:700" onclick="openDetail(\'' + String(f.spu).replace(/'/g, "") + '\')">看商品详情</button>' +
       '<button class="mini" onclick="bulkRemoveFail(\'' + k.replace(/'/g, "") + '\')">移除</button></div></div>';
   });
   h += '<div class="mt" style="margin:6px 0 0">失败图（套好框的）和 失败清单.txt 都在：下载/美团商品管家/上传失败/</div></div>';
@@ -8123,12 +8127,33 @@ function tab(n) {
   if (n === 4) { try { loadBackupStats(); } catch (e4) { } try { syncLoadAddr(); if ($("syncMsg") && _SYNC_LAST) $("syncMsg").textContent = _SYNC_LAST; } catch (e5) { } }
   if (n === 5) { try { if (LIBS.codes.length) libRender(); } catch (e6) { } try { libScan(false); } catch (e7) { } }
   window.scrollTo(0, 0);
+  try { toTopShow(); } catch (eTT) { }
 }
 function jumpUpload() {
   if (CUR) { SEL = CUR; showCur(); }
   closeSheet(); tab(3);
   if (SEL) { $("goBtn").disabled = !PICKED.length; }
 }
+/* ---------- 回到最顶端：商品页滑下去后右下角出现（批量开/关都有）；点一下回顶 ---------- */
+var TOTOP_RAF = 0;
+function toTopY() {
+  return (window.pageYOffset || (document.documentElement && document.documentElement.scrollTop) || (document.body && document.body.scrollTop) || 0);
+}
+function toTopShow() {
+  var b = $("toTopBtn"); if (!b) return;
+  var on = (typeof CUR_TAB !== "undefined") && CUR_TAB === 1 && toTopY() > 300;
+  var sh = $("sheet");
+  if (sh && String(sh.className).indexOf("on") >= 0) on = false;
+  b.style.display = on ? "flex" : "none";
+}
+function toTopNow() {
+  try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); }
+  setTimeout(function () { try { toTopShow(); } catch (e1) { } }, 700);
+}
+window.addEventListener("scroll", function () {
+  if (TOTOP_RAF) return;
+  try { TOTOP_RAF = requestAnimationFrame(function () { TOTOP_RAF = 0; toTopShow(); }); } catch (e) { TOTOP_RAF = 0; toTopShow(); }
+}, { passive: true });
 /* 返回键：界面先自己处理，处理不了才算退出 */
 window.__back = function () {
   try {
@@ -9353,6 +9378,8 @@ async function eleGoRetry(kind) {
 }
 try { eleLoad(); } catch (e) { }
 </script>
+<!-- 回到最顶端（商品页显示；批量模式开/关都有） -->
+<div id="toTopBtn" onclick="toTopNow()" style="display:none;position:fixed;right:14px;bottom:96px;z-index:40;width:52px;height:52px;border-radius:26px;background:rgba(255,79,134,.96);color:#fff;box-shadow:0 4px 14px rgba(255,79,134,.45);flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.15;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer">▲<span>顶部</span></div>
 <div id="licGate" class="lic"></div>
 <div id="phBig" onclick="bigBgTap(event)" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;width:100%;height:100%;z-index:9999;background:#000;flex-direction:column;align-items:center;justify-content:center">
   <div id="phBigTop" onclick="bigTitleTap()" style="color:#fff;font-size:13px;line-height:1.5;padding:12px 18px 4px;text-align:center"></div>

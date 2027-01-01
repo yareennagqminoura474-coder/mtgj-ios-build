@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.2 · 商品库独立页签：底部新增「商品库」页，能看到库里所有 UPC、对应本店商品名和主图/详情图张数，点开就看全部图片；去掉了传主图前的确认弹窗（撤回还在）"
+    static let VER = "iOS 2.3.3 · 批量卡直达详情 + 回到顶部：批量上传里每张商品卡加了「看商品详情」按钮，不用退出去就能看这个商品的全部主图和详情图（失败清单里也有）；商品页滑下去后右下角出现「▲顶部」按钮，一点回到最上面（批量模式开/关都有）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
