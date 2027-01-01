@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.8 · 商品库改「公共库」：所有用户登录都能看、能搜、能按 UPC 套用；商品库一键配图/用商品库存图替换主图改从公共库取图（换谁设备都能用）"
+    static let VER = "iOS 2.2.9 · 详情图上传自动去重：同一张图重复只传第一张，不再被美团退回「图片详情不能包含重复图片」"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
