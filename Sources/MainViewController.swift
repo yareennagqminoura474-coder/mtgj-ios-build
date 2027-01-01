@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.3 · 批量卡直达详情 + 回到顶部：批量上传里每张商品卡加了「看商品详情」按钮，不用退出去就能看这个商品的全部主图和详情图（失败清单里也有）；商品页滑下去后右下角出现「▲顶部」按钮，一点回到最上面（批量模式开/关都有）"
+    static let VER = "iOS 2.3.4 · 配图选图时也能看商品详情：批量配图选图界面（第几个/…那个页面）加了「看商品详情」按钮，点一下就能看到这个商品现有的全部主图和详情图，看完点返回回到刚才选图的位置，不用退出批量"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

@@ -852,6 +852,7 @@ body.split #phBulkT{font-size:14px}
         <div class="mt" id="phBulkNav" style="margin-top:6px;display:flex;align-items:center;gap:8px">
           <button class="mini" onclick="bPicStep(-1)" style="padding:2px 9px">‹ 上一张</button>
           <button class="mini" onclick="bPicStep(1)" style="padding:2px 9px">下一张 ›</button>
+          <button class="mini" id="phDetailBtn" onclick="bulkViewDetail()" style="padding:2px 9px;font-weight:700;color:#7a3ea8">看商品详情</button>
         </div>
       </div>
     </div>
@@ -3101,7 +3102,7 @@ async function openDetail(id) {
     } else $("dMsg").textContent = "读详情失败：" + String(e.message || e);
   }
 }
-function closeSheet() { $("sheet").className = "sheet"; clearDetailState(); try { autoCheckLater(); } catch (e) { } try { toTopShow(); } catch (eTT2) { } }
+function closeSheet() { $("sheet").className = "sheet"; try { if ($("sheet").style.zIndex) $("sheet").style.zIndex = ""; } catch (eZ0) { } clearDetailState(); try { autoCheckLater(); } catch (e) { } try { toTopShow(); } catch (eTT2) { } }
 
 function coverTip() { toast("这张已经是封面 —— 想换封面，点别的照片下面的「设封面」"); }
 function renderPics() {
@@ -4991,6 +4992,13 @@ function refreshBulkHead() {
   var mkb = $("phMarkBulkBtn");
   if (mkb) mkb.textContent = (det ? "详情图" : "主图") + "：标为已上传";
   if (typeof phCount === "function") phCount();
+}
+/* 6.10：批量配图选图界面里「看商品详情」——把商品详情层临时抬到选图界面上面（z 70），看完返回就回到刚才选图的位置 */
+function bulkViewDetail() {
+  if (!BULKMODE || !BULKQ.length) return toast("现在不在批量配图里");
+  var spu = String(BULKQ[BULKQI]); if (!spu || spu === "undefined") return;
+  try { $("sheet").style.zIndex = "70"; } catch (eA) { }
+  openDetail(spu);
 }
 /* 把某一侧已配的分组预选回相册（切步骤/回上一个用） */
 function preselectSide(spu, side) {
@@ -8159,8 +8167,8 @@ window.__back = function () {
   try {
     if ($("eleSheet") && $("eleSheet").className.indexOf("on") >= 0) { eleClosePanel(); return "1"; }
     if (VZ.on) { vClose(); return "1"; }
-    if ($("phSheet") && $("phSheet").className.indexOf("on") >= 0) { closePh(); return "1"; }
     if ($("sheet") && $("sheet").className.indexOf("on") >= 0) { closeSheet(); return "1"; }
+    if ($("phSheet") && $("phSheet").className.indexOf("on") >= 0) { closePh(); return "1"; }
     if ($("p3q") && $("p3q").value) { $("p3q").value = ""; $("p3hits").innerHTML = ""; return "1"; }
     if (CUR_TAB !== 1) { tab(1); return "1"; }
   } catch (e) { }
