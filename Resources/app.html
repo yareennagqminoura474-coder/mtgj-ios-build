@@ -5279,7 +5279,7 @@ async function bulkUploadDetailOne(spu, use, framed, nm) {
     var hit = null;
     for (var k = 0; k < kept.length && !hit; k++) {
       if (pr.sig && kept[k].sig && pr.sig === kept[k].sig) hit = { at: kept[k].idx, how: "完全一样" };
-      else if (fpDist(pr.fp, kept[k].fp) <= 3) hit = { at: kept[k].idx, how: "同一张图" };
+      else if (fpSame(pr.fp, kept[k].fp)) hit = { at: kept[k].idx, how: "同一张图" };
     }
     if (hit) { dups.push({ idx: i + 1, at: hit.at, how: hit.how }); continue; }
     kept.push({ sig: pr.sig, fp: pr.fp, idx: i + 1 });
@@ -6296,18 +6296,26 @@ function noFrameFitB64(o, withFp) {
   })();
 }
 /* ---------- 详情图去重：美团对详情图做重复校验，同一张图出现两次会整单退回“图片详情不能包含重复图片” ---------- */
-/* 8×8 灰度指纹：同一张图换文件名 / 换尺寸 / 重新压缩，指纹基本不变；不同的图基本不会撞 */
+/* 灰度指纹：8×8 粗指纹（64 位）+ 16×16 细指纹（256 位）。
+   同一张图换文件名 / 换尺寸 / 重新压缩，指纹基本不变；白底商品图里两张不同的图也不会被误判成同一张（误删就是丢图，宁可保守） */
 function fpCanvasOf(c) {
   try {
-    var s = document.createElement("canvas"); s.width = 8; s.height = 8;
+    var s = document.createElement("canvas"); s.width = 16; s.height = 16;
     var x = s.getContext("2d");
     x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
-    x.drawImage(c, 0, 0, 8, 8);
-    var d = x.getImageData(0, 0, 8, 8).data, g = [], sum = 0, i, v;
-    for (i = 0; i < 64; i++) { v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000; g[i] = v; sum += v; }
-    var av = sum / 64, bits = "";
-    for (i = 0; i < 64; i++) bits += (g[i] >= av ? "1" : "0");
-    return bits;
+    x.drawImage(c, 0, 0, 16, 16);
+    var d = x.getImageData(0, 0, 16, 16).data, g = [], sum = 0, i, j, v;
+    for (i = 0; i < 256; i++) { v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000; g[i] = v; sum += v; }
+    var av = sum / 256, b16 = "";
+    for (i = 0; i < 256; i++) b16 += (g[i] >= av ? "1" : "0");
+    var g8 = [], sum8 = 0;
+    for (i = 0; i < 8; i++) for (j = 0; j < 8; j++) {
+      var a0 = g[(i * 2) * 16 + j * 2], b0 = g[(i * 2) * 16 + j * 2 + 1], c0 = g[(i * 2 + 1) * 16 + j * 2], d0 = g[(i * 2 + 1) * 16 + j * 2 + 1];
+      var m0 = (a0 + b0 + c0 + d0) / 4; g8.push(m0); sum8 += m0;
+    }
+    var av8 = sum8 / 64, b8 = "";
+    for (i = 0; i < 64; i++) b8 += (g8[i] >= av8 ? "1" : "0");
+    return b8 + b16;
   } catch (e) { return ""; }
 }
 /* 内容签名：长度 + 抽样哈希，抓“连字节都一模一样”的重复 */
@@ -6317,11 +6325,13 @@ function b64Sig(b) {
   for (i = 0; i < n; i += step) h = ((h * 33) ^ b.charCodeAt(i)) >>> 0;
   return n + ":" + h.toString(36);
 }
-function fpDist(a, b) {
-  if (!a || !b || a.length !== b.length) return 64;
-  var n = 0, i;
-  for (i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
-  return n;
+/* 是不是同一张图：粗指纹最多差 2 位、细指纹最多差 12 位才算（两个都满足才判重，避免把相似的白底图当重复删掉） */
+function fpSame(a, b) {
+  if (!a || !b || a.length !== b.length || a.length < 320) return false;
+  var n8 = 0, n16 = 0, i;
+  for (i = 0; i < 64; i++) if (a.charAt(i) !== b.charAt(i)) { n8++; if (n8 > 2) return false; }
+  for (i = 64; i < 320; i++) if (a.charAt(i) !== b.charAt(i)) { n16++; if (n16 > 12) return false; }
+  return true;
 }
 /* 详情图统一入口：不套框，按原比例直传（宽≥640、高≤960、单张≤2M），顺手带一份指纹给上传前去重用 */
 async function prepareDetailEntry(o) {
