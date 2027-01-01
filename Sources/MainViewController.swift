@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.5 · 选图界面修两处：两排小按钮改成自动换行，之前屏幕窄时最后那个「取消选图」被截得只剩一个「取」字，现在全部显示、点得到；「看商品详情」按钮不再因为商品只有 1 张主图而跟着上一张/下一张一起被藏起来，一直显示"
+    static let VER = "iOS 2.3.6 · 选图界面更清爽：去掉了下面重复的「取消选图」（顶部全选右边那个就够了）；去掉了「顺序」切换按钮，照片固定按保存时间排"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
