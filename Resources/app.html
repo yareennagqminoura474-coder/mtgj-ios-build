@@ -126,6 +126,11 @@ body.split #phBulkT{font-size:14px}
 .pgrid .it.on .ord{display:block}
 .pgrid .it .ck{position:absolute;right:3px;bottom:3px;width:20px;height:20px;border-radius:10px;background:#ff4f86;color:#fff;font-size:12px;line-height:20px;text-align:center;display:none}
 .pgrid .it.on .ck{display:block}
+.pgrid .it .dupb{position:absolute;left:3px;bottom:3px;max-width:calc(100% - 6px);height:18px;line-height:18px;padding:0 5px;border-radius:9px;background:#e53935;color:#fff;font-size:11px;font-weight:700;display:none;overflow:hidden;white-space:nowrap;pointer-events:none}
+.pgrid .it.dup{border-color:#e53935}
+.pgrid .it.dup img{opacity:.5}
+.pgrid .it.dup .dupb{display:block}
+.pgrid .it.dup.on{border-color:#ff4f86}
 /* ---------- 账号授权门禁 ---------- */
 .lic{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99990;background:linear-gradient(160deg,#0f766e 0%,#0b3b3a 70%);display:none;overflow:auto;padding:22px 14px 40px;color:#eaf7f5}
 .lic.on{display:block}
@@ -860,10 +865,12 @@ body.split #phBulkT{font-size:14px}
   </div>
   <div style="padding:10px 12px 130px">
     <div class="mt" id="phTip" style="margin:0 0 8px">正在读相册…</div>
+    <div class="mt" id="phDupTip" style="display:none;margin:0 0 8px;color:#c62828;font-weight:700"></div>
     <div style="margin:0 0 8px"><button class="mini" onclick="phReload()">刷新相册</button>
       <button class="mini" id="phMarkBtn" onclick="phMarkCurUp()" style="display:none;margin-left:6px;color:#0e8a4f;font-weight:700">主图：标为已上传</button>
       <button class="mini" id="phSplitBtn" onclick="toggleSplitJump()" style="margin-left:6px">分屏识图：开</button>
       <button class="mini" id="phMoreBtn" onclick="phMore()" style="margin-left:6px">加载更早 +100</button>
+      <button class="mini" id="phDupBtn" onclick="phClearDups()" style="margin-left:6px;color:#c62828;font-weight:700">清掉重复</button>
       <button class="mini" onclick="phClear()" style="margin-left:6px">清空已选</button></div>
     <div class="pgrid" id="phGrid"></div>
   </div>
@@ -903,6 +910,8 @@ var BSTASH = { main: null, detail: null };
 var DUPSTAT = {}, DUPWHEN = {};
 var DETCNT = {}, DETCNT_T = {}, DESYNC = {};
 var DETMAX = 20;   /* 美团详情图每个商品最多 20 张 */
+/* 选图查重复（详情图）：PH_FP=图 id→指纹缓存；PHDUP=当前标红的 {id:跟第几张重}；PHDUP_DONE=已自动取消过的；PHFIND=失败清单「重新选图」要定位的 id */
+var PH_FP = {}, PHDUP = {}, PHDUP_DONE = {}, PHDUP_T = 0, PHDUP_RUN = false, PHDUP_AGAIN = 0, PHFIND = [];
 function bkDetail() { return BULKSIDE === "detail"; }
 function sideGrp(side) { return side === "detail" ? BULKDGRP : BULKGRP; }
 function statKey(spu, side) { return side === "detail" ? ("d:" + String(spu)) : String(spu); }
@@ -2557,7 +2566,7 @@ function upStatTag(p, mode) {
       else if (st === "skip") { t = "跳过"; c = "#8a8f99"; }
       else if (st === "uploading") { t = "上传中…"; c = "#2b6cb0"; }
       else if (st === "fail") { t = "上传失败"; c = "#c62828"; }
-      else if (st === "full") { t = side === "detail" ? "详情图已满20张" : "主图已满"; c = "#c77700"; }
+      else if (st === "full") { t = side === "detail" ? "详情图已满" : "主图已满"; c = "#c77700"; }
       else if (st === "ready") { t = "已配图·待上传"; c = "#c77700"; }
     } else {
       st = side === "detail" ? dupStatusOf(spu) : upStatusOf(spu);
@@ -3998,6 +4007,7 @@ function openPh(kind) {
   } else BULKMODE = false;
   PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; AUTO_SEL_IDS = "";
   PHSNAP = []; PHREDO = []; phSyncUndo();
+  clearTimeout(PHDUP_T); PHDUP = {}; PHDUP_DONE = {}; PHDUP_AGAIN = 0;
   $("phSheet").className = "sheet on";
   try { syncSplitUI(); } catch (e) { }
   try { refreshSplitBtn(); } catch (e) { }
@@ -4024,9 +4034,19 @@ function openPh(kind) {
   if (BULKMODE) {
     var g0 = sideGrp(BULKSIDE)[BULKQ[BULKQI]];
     if (g0 && g0.length) {
+      /* 失败清单点「重新选图」过来：上次那几张可能不在第一档 100 张里，自动多读几档找出来，并滚到第 1 张 */
+      if (PHFIND && PHFIND.length) phFindLoad();
       g0.forEach(function (it) { if (phById(it.id)) PHSEL[String(it.id)] = ++PHSEQ; });
       AUTO_SEL_IDS = "";
       phPaint();
+      if (PHFIND && PHFIND.length) {
+        var find0 = PHFIND.slice(); PHFIND = [];
+        var f0 = "", missN = 0;
+        find0.forEach(function (x) { if (!phById(x)) missN++; else if (!f0) f0 = x; });
+        if (missN) toast("上次那组里有 " + missN + " 张在相册里找不到了（可能被删了），其余 " + (find0.length - missN) + " 张已预勾好");
+        else if (f0) toast("上次那 " + find0.length + " 张已预勾好，已经定位到第 1 张；重复的会标红并自动取消勾选");
+        if (f0) phFocusTo(f0);
+      }
     } else {
       /* 从拼多多刚存回来的图：自动勾上，省掉一张张点 */
       var nf = phAutoFresh(true);
@@ -4167,7 +4187,7 @@ function phTopRefresh(n) {
     var g = $("phGrid"), sh0 = $("phSheet");
     var html = add.map(function (p) {
       return '<div class="it" data-pid="' + p.id + '" onclick="phTog(\'' + p.id + '\')"><img loading="lazy" decoding="async" src="' + p.t + '" onerror="this.onerror=null;this.style.opacity=.22">' +
-        '<div class="ord"></div><div class="ck">✓</div></div>';
+        '<div class="ord"></div><div class="dupb"></div><div class="ck">✓</div></div>';
     }).join("");
     if (!g || !g.children.length) {
       /* 网格被清空着（切后台省内存/还没重建）：只更新 PH 数组，等回来重建时一起画，别往空网格里只插几张 */
@@ -4239,6 +4259,7 @@ function phRange() {
 function phAll() {
   phSnap();
   AUTO_SEL_IDS = "";
+  PHDUP = {}; PHDUP_DONE = {};
   var all = true;
   PH.forEach(function (p) { if (!PHSEL[String(p.id)]) all = false; });
   PHSEQ = 0; PHANCHOR = "";
@@ -4255,6 +4276,7 @@ function phAll() {
 function phClear() {
   phSnap();
   PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  PHDUP = {}; PHDUP_DONE = {};
   phPaint(); toast("已清空已选");
 }
 /* 加载更早的照片：每次 +100（一档 100 张），只把新加的这 100 张拼到网格最前面/最后面，
@@ -4281,7 +4303,7 @@ function phMore() {
     if (g && g.children.length) {
       var html = add.map(function (p) {
         return '<div class="it" data-pid="' + p.id + '" onclick="phTog(\'' + p.id + '\')"><img loading="lazy" decoding="async" src="' + p.t + '" onerror="this.onerror=null;this.style.opacity=.22">' +
-          '<div class="ord"></div><div class="ck">✓</div></div>';
+          '<div class="ord"></div><div class="dupb"></div><div class="ck">✓</div></div>';
       }).join("");
       if (asc) g.insertAdjacentHTML("afterbegin", html); else g.insertAdjacentHTML("beforeend", html);
       try {
@@ -4329,9 +4351,10 @@ function renderPh() {
   var ords = phOrderList(), map = {};
   ords.forEach(function (id, i) { map[String(id)] = i + 1; });
   $("phGrid").innerHTML = PH.map(function (p) {
-    var k = String(p.id), on = PHSEL[k] ? " on" : "";
-    return '<div class="it' + on + '" data-pid="' + p.id + '" onclick="phTog(\'' + p.id + '\')"><img loading="lazy" decoding="async" src="' + p.t + '" onerror="this.onerror=null;this.style.opacity=.22">' +
+    var k = String(p.id), on = PHSEL[k] ? " on" : "", dup = PHDUP[k];
+    return '<div class="it' + on + (dup ? " dup" : "") + '" data-pid="' + p.id + '" onclick="phTog(\'' + p.id + '\')"><img loading="lazy" decoding="async" src="' + p.t + '" onerror="this.onerror=null;this.style.opacity=.22">' +
       '<div class="ord">' + (map[k] || "") + '</div>' +
+      '<div class="dupb">' + (dup ? ("跟" + dup + "重") : "") + '</div>' +
       '<div class="ck">✓</div></div>';
   }).join("");
   PHNODE = {};
@@ -4350,6 +4373,115 @@ function phPaint() {
     var od = el.querySelector(".ord"); if (od) od.textContent = map[k] || "";
   });
   phCount();
+  try { phDupPaint(); } catch (eDP) { }
+  try { phDupSoon(); } catch (eDS0) { }
+}
+/* ---------- 选图时查重复（详情图专用）：拼多多一键下载的详情图里常夹着重复的，选图时就标出来并自动取消勾选 ----------
+   PH_FP[id] = 16×16 灰度指纹缓存（拿相册缩略图算，跟上传时的 fpCanvasOf 同一套算法）
+   PHDUP[id] = 跟已选的第几张重复（红标「跟N重」）；PHDUP_DONE[id] = 已经替用户自动取消过一次（用户自己再点回来的就不动它） */
+function phDupTarget() { return PHTARGET === "bulk" ? bkDetail() : (PHTARGET === "detail"); }
+function phFpWant(id) {
+  return new Promise(function (res) {
+    var k = String(id);
+    if (PH_FP[k] !== undefined) return res(PH_FP[k]);
+    var p = phById(k);
+    if (!p) { PH_FP[k] = ""; return res(""); }
+    MTCompose.loadImg(p.t || "").then(function (im) {
+      var fp = ""; try { fp = fpCanvasOf(im); } catch (e1) { fp = ""; }
+      PH_FP[k] = fp; res(fp);
+    }).catch(function () { PH_FP[k] = ""; res(""); });
+  });
+}
+function phDupPaint() {
+  try {
+    PH.forEach(function (p) {
+      var k = String(p.id), el = PHNODE[k]; if (!el) return;
+      var at = PHDUP[k], b = el.querySelector(".dupb");
+      if (at) { el.classList.add("dup"); if (b) b.textContent = "跟" + at + "重"; }
+      else { el.classList.remove("dup"); if (b) b.textContent = ""; }
+    });
+  } catch (e0) { }
+  var tip = $("phDupTip");
+  if (tip) {
+    var n = Object.keys(PHDUP || {}).length;
+    if (!phDupTarget() || !n) tip.style.display = "none";
+    else { tip.style.display = ""; tip.textContent = "发现 " + n + " 张重复图：红标「跟N重」＝跟已选的第 N 张是同一张（重复的已自动取消勾选，要留就自己点回来）"; }
+  }
+  var db = $("phDupBtn"); if (db) db.style.display = phDupTarget() ? "" : "none";
+}
+function phDupSoon() {
+  if (!phDupTarget()) return;
+  clearTimeout(PHDUP_T);
+  PHDUP_T = setTimeout(function () { try { phDupScan(); } catch (e) { } }, 420);
+}
+async function phDupScan() {
+  if (!phDupTarget()) return;
+  if (PHDUP_RUN) { PHDUP_AGAIN = 1; return; }
+  var ids = phOrderList();
+  if (!ids.length) { if (Object.keys(PHDUP).length) { PHDUP = {}; phDupPaint(); } return; }
+  if (ids.length < 2) { if (Object.keys(PHDUP).length) { PHDUP = {}; try { phDupPaint(); } catch (e1) { } } return; }
+  PHDUP_RUN = true;
+  try {
+    for (var i = 0; i < ids.length; i++) await phFpWant(ids[i]);
+    var map = {}, seen = [];
+    for (var j = 0; j < ids.length; j++) {
+      var k = ids[j], fp = PH_FP[k] || "", hit = 0;
+      for (var m = 0; m < seen.length && !hit; m++) { if (fp && PH_FP[seen[m]] && fpSame(fp, PH_FP[seen[m]])) hit = m + 1; }
+      if (hit) map[k] = hit; else seen.push(k);
+    }
+    var killed = 0, ndup = Object.keys(map).length;
+    Object.keys(map).forEach(function (kk) {
+      if (PHSEL[kk] && !PHDUP_DONE[kk]) { delete PHSEL[kk]; PHDUP_DONE[kk] = 1; killed++; }
+    });
+    /* 之前标过、现在没选中的（刚被自动取消的）：还跟当前已选的某张重复就保留红标 */
+    var keep = map;
+    Object.keys(PHDUP || {}).forEach(function (kk) {
+      if (keep[kk] || PHSEL[kk]) return;
+      var a = PHDUP[kk], ref = ids[a - 1];
+      if (ref && PH_FP[kk] && PH_FP[ref] && fpSame(PH_FP[kk], PH_FP[ref])) keep[kk] = a;
+    });
+    PHDUP = keep;
+    if (killed) { toast("发现 " + ndup + " 张重复图：已自动取消勾选（红标「跟N重」＝跟第 N 张是同一张，要留就自己点回来）"); phPaint(); }
+    phDupPaint();
+  } finally {
+    PHDUP_RUN = false;
+    if (PHDUP_AGAIN) { PHDUP_AGAIN = 0; phDupSoon(); }
+  }
+}
+function phClearDups() {
+  if (!phDupTarget()) return toast("只有传详情图才查重复");
+  if (PHDUP_RUN) return toast("正在查重复，稍等一下…");
+  if (!Object.keys(PHDUP).length) {
+    if (Object.keys(PHSEL).length < 2) return toast("至少选 2 张才查得出重复");
+    phDupScan(); return;
+  }
+  var n = 0;
+  Object.keys(PHDUP).forEach(function (k) { if (PHSEL[k]) { delete PHSEL[k]; PHDUP_DONE[k] = 1; n++; } });
+  phPaint();
+  toast(n ? ("已清掉 " + n + " 张重复图") : "已选的里面没有重复图");
+}
+/* 相册里按 id 找图：第一档 100 张里没有 → 每次多读 100 张，直到找齐（最多 2000 张）；找到后整表重画 */
+function phFindLoad() {
+  var guard = 0, grew = false;
+  while (guard++ < 25 && PH_HASMORE && PH_LIMIT < 2000) {
+    var miss = false;
+    for (var i = 0; i < PHFIND.length; i++) if (!phById(PHFIND[i])) { miss = true; break; }
+    if (!miss) break;
+    var want = Math.min(2000, PH_LIMIT + 100), o = {};
+    try { o = JSON.parse(callNative("phList", String(want), PHSORT) || "{}"); } catch (e) { o = {}; }
+    if (o.perm === 1) break;
+    var items = o.items || [];
+    PH_LIMIT = want;
+    PH_HASMORE = (o.more === true) || (o.more === undefined && items.length >= want);
+    if (!items.length) break;
+    PH = items; grew = true;
+  }
+  if (!grew) return;
+  renderPh();
+  var mb = $("phMoreBtn");
+  if (mb) { mb.style.display = (PH_LIMIT < 2000 && PH_HASMORE) ? "" : "none"; mb.textContent = "加载更早 +100（已 " + PH.length + " 张）"; }
+  if ($("phTip")) $("phTip").textContent = $("phTip").textContent.replace(/共 \d+ 张/, "共 " + PH.length + " 张");
+  try { phDupPaint(); } catch (eP0) { }
 }
 /* 已选顺序（点选的先后）：1 就是将来第 1 张 / 封面 */
 function phOrderList() {
@@ -4838,7 +4970,7 @@ function refreshBulkHead() {
     if (mainUpState(spu) === "skip") mTxt = "跳过"; else if (mainUpState(spu) !== "uploaded") mTxt = "未上传";
     if (detUpState(spu) === "skip") dTxt = "跳过"; else if (detUpState(spu) !== "uploaded") dTxt = "未上传";
     sub.innerHTML = '<span style="color:' + (mTxt === "已上传" ? "#0e8a4f" : "#c77700") + ';font-weight:700">主图 ' + mTxt + '</span>：美团现有 ' + have + ' 张 · 已选 ' + mg.length + ' 张（套框：' + (bulkFrameOn() ? "开" : "关") + '）<br>' +
-      '<span style="color:' + (dTxt === "已上传" ? "#0e8a4f" : "#7a3ea8") + ';font-weight:700">详情图 ' + dTxt + '</span>：' + (dc == null ? "正在读张数…" : ("美团现有 " + dc + " 张 · 还能加 " + Math.max(0, DETMAX - dc) + " 张")) + ' · 已选 ' + dg.length + ' 张' +
+      '<span style="color:' + (dTxt === "已上传" ? "#0e8a4f" : "#7a3ea8") + ';font-weight:700">详情图 ' + dTxt + '</span>：' + (dc == null ? "正在读张数…" : ("美团现有 " + dc + " 张（重新上传＝整组替换，旧的全删）")) + ' · 已选 ' + dg.length + ' 张' +
       (solo ? ('<br><span style="color:#2b6cf6;font-weight:700">这次只传' + (soloDet ? "详情图" : "主图") + '，' + (soloDet ? "主图" : "详情图") + '不动</span>') : "");
   }
   var sb = $("phSideBtn"), bb = $("phBackSideBtn"), skb = $("phSkipBtn");
@@ -4852,6 +4984,7 @@ function refreshBulkHead() {
 /* 把某一侧已配的分组预选回相册（切步骤/回上一个用） */
 function preselectSide(spu, side) {
   PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; AUTO_SEL_IDS = "";   /* 2.2.6：流程预选回分组，不算「自动勾的那批」 */
+  PHDUP = {}; PHDUP_DONE = {};
   var g = sideGrp(side)[String(spu)] || [];
   g.forEach(function (it) { if (phById(it.id)) PHSEL[String(it.id)] = ++PHSEQ; });
 }
@@ -4919,7 +5052,7 @@ function bulkDoneGroup(auto) {
   }
   /* 第 2 步详情图完成，或单向模式（只传主图 / 只传详情图）这一侧完成：进下一个商品 */
   PDD_DET_IDS = [];
-  BULKSIDE = solo ? side : "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = "";
+  BULKSIDE = solo ? side : "main"; PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; PHDUP = {}; PHDUP_DONE = {};
   BULKQI++;
   if (BULKQI >= BULKQ.length) return bulkFinish();
   savePipeState();
@@ -5141,7 +5274,6 @@ function bulkQueueSide(spu, side) {
   if (!g.length) return;
   var p = prodById(spu) || {}, dc = detCountOf(spu), have = det ? (dc == null ? 0 : dc) : mainCountOf(p);
   var sk = statKey(spu, side);
-  if (det && dc != null && have >= DETMAX) { BULKSTAT[sk] = "full"; BULKERR[sk] = "详情图已满 20 张"; return; }
   var framed = det ? false : bulkFrameOn();
   if (framed && !frameReady()) {
     BULKSTAT[sk] = "fail"; BULKERR[sk] = "这个店还没设边框（去「套框」页选一张）";
@@ -5182,7 +5314,7 @@ async function bulkPump() {
         BULKSTAT[sk] = "uploaded"; delete BULKERR[sk];
         markDUp(job.spu); clearBulkFail(job.spu, "detail");
         queueDelIds(rd.arcIds);
-        toast("已上传 " + nm + "：详情图追加 " + rd.ok + " 张，现在详情图 " + rd.final + " 张" + (rd.dup ? "（自动跳过 " + rd.dup + " 张重复图）" : "") + (rd.cut ? "（原详情图快满 20 张，多出的 " + rd.cut + " 张没传）" : "") + (rd.arc ? "，详情图备份 " + rd.arc + " 张（无框详情图）" : ""));
+        toast("已上传 " + nm + "：详情图整组换成 " + rd.ok + " 张" + (rd.old ? "（旧的 " + rd.old + " 张已删）" : "") + (rd.dup ? "，自动跳过 " + rd.dup + " 张重复图" : "") + (rd.skip ? "，跳过读不出来的 " + rd.skip + " 张" : "") + (rd.libUsed ? "（本机图读不了，改用公共库 " + rd.libUsed + " 张）" : "") + (rd.cut ? "（超过 20 张，多出的 " + rd.cut + " 张没传）" : "") + (rd.arc ? "，详情图备份 " + rd.arc + " 张（无框详情图）" : ""));
       } else {
         var r = await bulkUploadOne(job.spu, job.use, job.framed, nm);
         BULKSTAT[sk] = "uploaded"; delete BULKERR[sk];
@@ -5196,9 +5328,6 @@ async function bulkPump() {
         BULKUPQ.unshift(job);
         BULKSTAT[sk] = "fail"; BULKERR[sk] = "登录态失效，已暂停";
         try { markBulkFail(job, "登录态失效，已暂停"); } catch (e3) { }
-      } else if (e && e.full) {
-        BULKSTAT[sk] = "full"; BULKERR[sk] = em;
-        toast("详情图已满 " + nm + "：最多 20 张，先删掉不用的再传");
       } else {
         BULKSTAT[sk] = "fail"; BULKERR[sk] = em;
         try { markBulkFail(job, em); } catch (e3) { }
@@ -5247,35 +5376,31 @@ async function bulkUploadOne(spu, use, framed, nm) {
   upBar(true, "已上传 " + nm + " " + okUrls.length + " 张，最终主图 " + finalN + " 张" + (arc.n ? "，原图存 " + arc.n + " 张" : ""), 0, 100);
   return { ok: okUrls.length, final: finalN, arc: arc.n, code: arc.code, arcIds: arc.ids };
 }
-/* 单个商品：详情图（不套框 → 原比例直传 → addDetail 按顺序追加到详情图末尾，最多 20 张）
-   上传前先自动去重：内容一模一样的、或只是换了尺寸/压缩的同一张图，只留第一张，后面的直接不传
-   （美团会校验详情图，出现重复图就整单退回“图片详情不能包含重复图片”，宁可少传也不撞） */
-async function bulkUploadDetailOne(spu, use, framed, nm) {
-  framed = false;   /* 详情图不需要套框：一律按原比例直传（宽≥640、高≤960、单张≤2M） */
-  /* 先读一次详情图现在有几张，算还能加几张（详情图只追加，满 20 张就不能再加） */
-  var dd = await api("detail", [spu, CFG.poi]);
-  var oldArr = String((dd && dd.picContent) || "").split(",").filter(function (x) { return !!x; });
-  var room = DETMAX - oldArr.length;
-  if (room <= 0) { setDetCount(spu, DETMAX); var ef = new Error("详情图已满 20 张"); ef.full = 1; throw ef; }
-  var cut = 0;
-  if (use.length > room) { cut = use.length - room; use = use.slice(0, room); }
-  /* ① 先把这批图全部处理出来（2 路并发），每张留一份指纹 */
-  var preps = new Array(use.length), curP = 0;
+/* 公共商品库取图（Promise 版）：拿某个 UPC 的全部详情图/主图 [{pos,data:"data:image/jpeg;base64,..."}]，取不到返回 null */
+function libFetchAllP(code, kind) {
+  return new Promise(function (res) {
+    try { libFetchAll(code, kind, function (items) { res(items || null); }); } catch (e) { res(null); }
+  });
+}
+/* 详情图统一预处理（批量 / 单品上传共用）：
+   ① 按美团规则压好（不套框：宽≥640、高≤960、单张≤2M） ② 批内去重（同一张只留第一张） ③ 读不出来的单张点名（不整单失败）
+   返回 { rows:[{idx,up,sig,fp}], dups:[{idx,at,how}], bad:[{idx,err}] }；idx 是这一批里的第几张（从 1 起），dups.at＝跟第几张重复 */
+async function detailPrepareBatch(list, nm, pctBase, pctSpan) {
+  var preps = new Array(list.length), curP = 0;
   async function prepWorker() {
-    while (curP < use.length) {
+    while (curP < list.length) {
       var pi = curP++;
-      try { preps[pi] = await prepareDetailEntry(use[pi]); }
+      try { preps[pi] = await prepareDetailEntry(list[pi]); }
       catch (eP) { preps[pi] = { err: String(eP && eP.message || eP) }; }
-      upBar(true, "详情图处理中 " + nm + " " + curP + "/" + use.length, 0, Math.round(curP * 40 / use.length));
+      if (nm) { try { upBar(true, "详情图处理中 " + nm + " " + curP + "/" + list.length, 0, Math.round((pctBase || 0) + curP * (pctSpan || 40) / Math.max(1, list.length))); } catch (e0) { } }
       await new Promise(function (r) { setTimeout(r, 12); });
     }
   }
   await Promise.all([prepWorker(), prepWorker()]);
-  /* ② 去重：跟前面某张重了的，直接丢掉不传 */
-  var rows = [], dups = [], kept = [];
-  for (var i = 0; i < use.length; i++) {
+  var rows = [], dups = [], bad = [], kept = [];
+  for (var i = 0; i < list.length; i++) {
     var pr = preps[i] || {};
-    if (pr.err) throw new Error("第 " + (i + 1) + " 张处理失败：" + pr.err);
+    if (pr.err) { bad.push({ idx: i + 1, err: pr.err }); continue; }
     var hit = null;
     for (var k = 0; k < kept.length && !hit; k++) {
       if (pr.sig && kept[k].sig && pr.sig === kept[k].sig) hit = { at: kept[k].idx, how: "完全一样" };
@@ -5284,6 +5409,37 @@ async function bulkUploadDetailOne(spu, use, framed, nm) {
     if (hit) { dups.push({ idx: i + 1, at: hit.at, how: hit.how }); continue; }
     kept.push({ sig: pr.sig, fp: pr.fp, idx: i + 1 });
     rows.push({ idx: i + 1, up: pr.up });
+  }
+  return { rows: rows, dups: dups, bad: bad };
+}
+/* 单个商品：详情图「整组替换」——不套框、按原比例直传（宽≥640、高≤960、单张≤2M）。
+   重新上传时把店里原有的详情图全部换成这一批（setDetailOrder 一次写好）：旧图全删掉，就不会再跟店里原来的详情图撞「图片详情不能包含重复图片」；
+   批内重复先自动去掉；单张读不出来的只跳过那一张（不整单失败）；全读不出来才报错（先试公共商品库里这个 UPC 的详情图顶上）。
+   写失败时尽力把旧链接写回去兜底，不会把详情图弄空。 */
+async function bulkUploadDetailOne(spu, use, framed, nm) {
+  framed = false;   /* 详情图不需要套框：一律按原比例直传（宽≥640、高≤960、单张≤2M） */
+  var dd = await api("detail", [spu, CFG.poi]);
+  var oldArr = String((dd && dd.picContent) || "").split(",").filter(function (x) { return !!x; });
+  if (!use || !use.length) throw new Error("这一组没有详情图");
+  var cut = 0;
+  if (use.length > DETMAX) { cut = use.length - DETMAX; use = use.slice(0, DETMAX); }
+  /* ① 先把这批图全部处理出来（2 路并发）+ 批内去重 + 读不出来的点名 */
+  var pb = await detailPrepareBatch(use, nm, 0, 40);
+  var rows = pb.rows, dups = pb.dups, bad = pb.bad, libUsed = 0;
+  /* ② 选的全读不出来（相册原图被清掉了）：试公共商品库里这个 UPC 的详情图顶上 */
+  if (!rows.length && bad.length) {
+    var lc = archCode(spu), libIts = await libFetchAllP(lc, "d");
+    if (libIts && libIts.length) {
+      libIts = libIts.slice().sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); }).slice(0, DETMAX);
+      use = libIts.map(function (it) { return { id: "lib:" + lc + ":" + it.pos, pid: "lib:" + lc, t: it.data, full: it.data, lib: it.data, path: "", name: lc + "_" + it.pos + ".jpg" }; });
+      libUsed = use.length; cut = 0; bad = []; dups = [];
+      pb = await detailPrepareBatch(use, nm, 0, 40);
+      rows = pb.rows; dups = pb.dups; bad = pb.bad;
+    }
+  }
+  if (!rows.length) {
+    if (bad.length) throw new Error("这 " + bad.length + " 张都读不出来（第 " + bad.slice(0, 6).map(function (x) { return x.idx; }).join("、") + " 张，原图可能已从相册删掉）：重新选图，或改用公共商品库");
+    throw new Error("这一组没有可传的详情图");
   }
   /* ③ 把去重后的图传上去 */
   var urls = new Array(rows.length), b64s = new Array(rows.length), cur = 0, done = 0;
@@ -5305,28 +5461,33 @@ async function bulkUploadDetailOne(spu, use, framed, nm) {
   await Promise.all([worker(), worker()]);
   var okUrls = urls.filter(function (u) { return !!u; });
   if (!okUrls.length) throw new Error("一张都没传上去");
-  /* 要传的几张必须全部成功才写入，避免只追加一半后顺序乱掉 */
+  /* 要传的几张必须全部成功才写入，避免只写了一半 */
   if (okUrls.length !== rows.length) throw new Error("有 " + (rows.length - okUrls.length) + " 张没传上去，详情图未改动，可重试");
+  /* ④ 整组替换：picContent 直接写成这一批（店里原来的 oldArr 全部被换掉） */
   var arr = null;
-  try { arr = await api("addDetail", [spu, CFG.poi, okUrls]); }
+  try { arr = await api("setDetailOrder", [spu, CFG.poi, okUrls]); }
   catch (eD) {
     var mD = String(eD && eD.message || eD);
-    if (mD.indexOf("重复") >= 0) throw new Error(mD + "（这批 " + rows.length + " 张已自动去掉本批内的重复" + (dups.length ? "，删了 " + dups.length + " 张" : "") + "；还报重复说明跟店里原有的详情图撞了，先在商品里删掉旧的那张再传）");
-    throw eD;
+    var back = false;
+    try { if (oldArr.length) { await api("setDetailOrder", [spu, CFG.poi, oldArr]); back = true; } } catch (eR) { }
+    if (mD.indexOf("重复") >= 0) throw new Error(mD + "（这一批 " + rows.length + " 张已自动去掉本批内的重复" + (dups.length ? "，删了 " + dups.length + " 张" : "") + "）");
+    throw new Error(mD + (back ? ("（已把原来的 " + oldArr.length + " 张详情图写回去）") : ""));
   }
-  var finalN = arr ? arr.length : (oldArr.length + okUrls.length);
+  var finalArr = (arr && arr.length) ? arr : okUrls;
+  var finalN = finalArr.length;
   setDetCount(spu, finalN);
-  if (CUR && String(CUR.id) === String(spu)) { try { PICS.details = arr || PICS.details; renderPics(); } catch (e) { } }
+  if (CUR && String(CUR.id) === String(spu)) { try { PICS.details = finalArr; renderPics(); } catch (e) { } }
   markDUp(spu);                                   /* 本店永久记「详情图已上传」 */
   /* 详情图也备份：按这张图在详情图列表里的位置存 XD<位次>-<UPC>.jpg（无框详情图/UPC 文件夹，跟主图分开） */
   var srcIds = rows.map(function (r2) { return use[r2.idx - 1].id; });
   var srcPths = rows.map(function (r2) { return use[r2.idx - 1].path || ""; });
-  var arc = archiveDetails(spu, arr || [], urls, b64s, srcIds, srcPths);
+  var arc = archiveDetails(spu, finalArr, okUrls, b64s, srcIds, srcPths);
   if (BULKMODE && String(BULKQ[BULKQI]) === String(spu)) refreshBulkHead();
   var dupTxt = dups.length ? ("，自动跳过 " + dups.length + " 张重复图（第 " + dups.slice(0, 4).map(function (d) { return d.idx + " 跟 " + d.at; }).join("、") + (dups.length > 4 ? "…" : "") + " 重复）") : "";
-  upBar(true, "已上传 " + nm + " 详情图 " + okUrls.length + " 张，现在详情图 " + finalN + " 张" + dupTxt + (arc.n ? "，已备份 " + arc.n + " 张" : ""), 0, 100);
-  try { console.log("[detail-dup] " + spu + " 传 " + okUrls.length + " 张，去重跳过 " + dups.length + " 张 " + JSON.stringify(dups)); } catch (eL) { }
-  return { ok: okUrls.length, final: finalN, cut: cut, dup: dups.length, dups: dups, arc: arc.n, code: arc.code, arcIds: arc.ids };
+  var badTxt = bad.length ? ("，跳过读不出来的 " + bad.length + " 张（第 " + bad.slice(0, 4).map(function (x) { return x.idx; }).join("、") + (bad.length > 4 ? "…" : "") + " 张）") : "";
+  upBar(true, "已上传 " + nm + " 详情图 " + okUrls.length + " 张（整组替换，旧的 " + oldArr.length + " 张已删）" + dupTxt + badTxt + (arc.n ? "，已备份 " + arc.n + " 张" : ""), 0, 100);
+  try { console.log("[detail-dup] " + spu + " 整组替换 " + okUrls.length + " 张（旧 " + oldArr.length + " 张）" + (libUsed ? "，改用公共库 " + libUsed + " 张" : "") + "，去重跳过 " + dups.length + " 张 " + JSON.stringify(dups) + "，读不了跳过 " + bad.length + " 张"); } catch (eL) { }
+  return { ok: okUrls.length, final: finalN, old: oldArr.length, cut: cut, dup: dups.length, dups: dups, skip: bad.length, bad: bad, libUsed: libUsed, arc: arc.n, code: arc.code, arcIds: arc.ids };
 }
 function bulkSecHead(txt, n, color) {
   return '<div style="display:flex;align-items:center;gap:6px;margin:12px 0 6px">' +
@@ -5341,7 +5502,7 @@ function sideBadgeInfo(spu, side) {
   else if (st === "skip") { t = "跳过 · 没找到图"; c = "#8a8f99"; }
   else if (st === "fail") { t = "未上传 · 上传失败" + (BULKERR[k] ? "：" + BULKERR[k] : ""); c = "#c62828"; }
   else if (st === "uploading") { t = "上传中…（这组 " + g.length + " 张）"; c = "#2b6cb0"; }
-  else if (st === "full") { t = "未上传 · " + (det ? "详情图已满 20 张" : "主图已满 8 张"); c = "#c77700"; }
+  else if (st === "full") { t = "未上传 · " + (det ? "详情图最多 20 张" : "主图已满 8 张"); c = "#c77700"; }
   else if (g.length) { t = "未上传 · 已配 " + g.length + " 张，等上传"; c = "#c77700"; }
   else { t = "未上传 · 还没配图"; c = "#c77700"; }
   return { t: t, c: c, st: st };
@@ -5357,7 +5518,7 @@ function bulkCard(spu, i) {
       '<span style="font-size:12px;font-weight:700;color:' + bi.c + '">' + bi.t + '</span></div>' +
       '<div class="mt" style="margin:3px 0 5px">' +
       (isDet
-        ? ('美团现有详情图 ' + (have == null ? "读取中…" : have + ' 张') + (have == null ? '' : '，还能加 ' + Math.max(0, DETMAX - have) + ' 张') + '；这组 ' + g.length + ' 张会按顺序追加，最多 20 张，<b>不套框</b>')
+        ? ('美团现有详情图 ' + (have == null ? "读取中…" : have + ' 张') + '；这组 ' + g.length + ' 张会<b>整组替换</b>：上传时先把旧的' + (have ? (' ' + have + ' 张') : '详情图') + '全删掉，再按顺序写入这组（最多 20 张，<b>不套框</b>）')
         : ('美团现有主图 ' + have + ' 张；这组 ' + g.length + ' 张将按「新图在前、不足 8 张用旧图补」处理' + (bulkFrameOn() ? '，<b>套框</b>' : '，<b>不套框</b>'))) +
       '</div>';
     if (g.length) {
@@ -5434,7 +5595,7 @@ async function bulkUploadSide(spu, side) {
   BULKSTAT[statKey(spu, side)] = "ready"; delete BULKERR[statKey(spu, side)];
   bulkQueueSide(spu, side);
   renderBulkGroups(); renderBatchList();
-  toast("开始后台上传" + (side === "detail" ? "详情图" : "主图") + "（" + Math.min(g.length, side === "detail" ? DETMAX : 8) + " 张），传完卡片变「已上传」");
+  toast("开始后台上传" + (side === "detail" ? ("详情图（整组替换：旧的详情图会删掉，换成这 " + Math.min(g.length, DETMAX) + " 张）") : ("主图（" + Math.min(g.length, 8) + " 张）")) + "，传完卡片变「已上传」");
 }
 function bulkGroupUpload(spu) { return bulkUploadSide(spu, "main"); }
 /* 上传前自检：主图看比例 1:1 / 4:3、尺寸；详情图看宽度（会自动放大到 640）、重复图；返回问题列表 */
@@ -5603,8 +5764,9 @@ function bulkRetryAllFails() {
   toast("已把 " + keys.length + " 个失败项排上重试");
 }
 function bulkRemoveFail(key) { delete BULKFAIL[key]; saveBulkFail(); renderFailBox(); }
-/* 失败项「重新选图」（主图、详情图都能用）：把上次失败的那组清掉，直接打开相册按这个商品重选一遍，
-   选好点下面「保存这一组」就传；传成功后失败记录自动消失。想用回原来那几张就点「重试」。 */
+/* 失败项「重新选图」（主图、详情图都能用）：不清空上次那组——打开相册把这组原来的图预勾好，并自动滚到第 1 张的位置；
+   详情图会自动标出哪几张是重复的（红标「跟N重」，并自动取消勾选），改完点下面「保存这一组」就传；传成功后失败记录自动消失。
+   想原样再传一次就点「重试」。 */
 function bulkReselectFail(key) {
   var f = BULKFAIL[key]; if (!f) return;
   if (BULKRUN || BULKUPBUSY || UPBUSY) return toast("正在上传，等这一轮传完再选图");
@@ -5612,8 +5774,11 @@ function bulkReselectFail(key) {
   if (!spu) return;
   if (!prodById(spu)) return toast("这个商品不在当前列表里（筛选变了）：先切回全部商品再点");
   var det = f.side === "detail", sNm = det ? "详情图" : "主图";
-  var old = (sideGrp(f.side)[spu] || []).slice();
-  sideGrp(f.side)[spu] = [];              /* 清掉上次失败那组：免得又勾上同样的图再失败一次（想用回旧图就点「重试」） */
+  var g = sideGrp(f.side);
+  if (!g[spu] || !g[spu].length) g[spu] = (f.grp || []).slice();   /* 分组被清过：把失败那组放回去，相册里直接预勾上 */
+  var old = g[spu] || [];
+  /* 相册里要定位/预勾的那几张（商品库来的 lib 图不在相册里，跳过） */
+  PHFIND = old.map(function (o) { return String(o && o.id || ""); }).filter(function (x) { return x && x.indexOf("lib:") !== 0; });
   /* 和分组卡「重选」一样走「只改这一组」：相册关掉/传完自动把原来的批量队列还原，不冲掉正在排的活 */
   BULKONE = { q: (BULKQ || []).slice(), qi: BULKQI || 0, side: BULKSIDE || "main", spu: spu };
   BULKQ = [spu]; BULKQI = 0;
@@ -5621,8 +5786,7 @@ function bulkReselectFail(key) {
   BULKSIDE = f.side;
   PHSEL = {}; PHSEQ = 0; PHANCHOR = ""; AUTO_SEL_IDS = "";
   try { renderBulkGroups(); renderBatchList(); } catch (e0) { }
-  var hint = /重复/.test(String(f.msg || "")) ? "。上次是「重复图」：别选和商品里已有的一样的图" : "";
-  toast("重新选" + sNm + "：上次那 " + old.length + " 张已清掉，选好点下面「保存这一组」" + hint);
+  if (!PHFIND.length) toast("重新选" + sNm + "：上次那 " + old.length + " 张还在，直接选好点下面「保存这一组」");
   openPh("bulk");
 }
 /* ---------- 批量重套新边框：拿「无框原图」里的主图备份，按当前店的新边框重新套框上传 ---------- */
@@ -6079,11 +6243,107 @@ function retryFails() {
   upBar(false);
   uploadEntries(k, l, k === "main");}
 var UPBUSY = false, UPBUSY_T = 0;
+/* 单品详情页：详情图「整组替换」——压好 + 批内去重 → 全部传成功才写 → setDetailOrder 把店里原有详情图整组换成这一批（旧的详情图全删）
+   单张读不出来只跳过那一张；有图没传上去就整单不写（原详情图不动），点上面「重试失败」再来。 */
+async function uploadDetailEntries(list, kind) {
+  if (UPBUSY && (Date.now() - UPBUSY_T) < 180000) return toast("上一批还在传，等它传完再点");
+  UPBUSY = true; UPBUSY_T = Date.now();
+  UPFAIL = { kind: "", list: [] };
+  var SPU = String(CUR.id);          /* 上传中途切商品也不会窜到别的商品上 */
+  try {
+    var cap = DETMAX;
+    if (list.length > cap) { list = list.slice(0, cap); toast("详情图最多 " + cap + " 张，只传前 " + cap + " 张"); }
+    var dd = await api("detail", [SPU, CFG.poi]);
+    var oldArr = String((dd && dd.picContent) || "").split(",").filter(function (x) { return !!x; });
+    var head = "上传 ";
+    $("dMsg").textContent = "正在压缩上传 " + list.length + " 张，别退出…";
+    upBar(true, head + "0/" + list.length + "…", 0, 0);
+    var pb = await detailPrepareBatch(list, "", 0, 0);
+    var rows = pb.rows, dups = pb.dups, bad = pb.bad;
+    if (!rows.length) {
+      var em0 = bad.length ? ("这 " + bad.length + " 张都读不出来（原图可能已从相册删掉）") : "没选到图";
+      $("dMsg").textContent = "上传失败：" + em0;
+      upBar(true, "上传失败：" + em0, 0, 100);
+      setTimeout(function () { upBar(false); }, 6000);
+      return toast("上传失败：" + em0);
+    }
+    var urls = new Array(rows.length), b64s = new Array(rows.length);
+    var failed = [], cur = 0, done = 0, fails = 0, firstErr = "";
+    async function worker() {
+      while (cur < rows.length) {
+        var i = cur++;
+        try {
+          var b64 = rows[i].up;
+          b64s[i] = b64;
+          var u = "", last = null;
+          for (var t = 0; t < 2 && !u; t++) {
+            try { u = await up(b64, "d" + rows[i].idx + ".jpg"); }
+            catch (e1) { last = e1; if (t === 0) await new Promise(function (r) { setTimeout(r, 600); }); }
+          }
+          if (!u) throw (last || new Error("上传没返回图地址"));
+          urls[i] = u;
+        } catch (err) {
+          fails++; failed.push(list[rows[i].idx - 1]);
+          if (!firstErr) firstErr = String(err.message || err);
+        }
+        done++;
+        $("dMsg").textContent = head + done + "/" + rows.length + "…";
+        upBar(true, head + done + "/" + rows.length + "…", 0, Math.round(done * 100 / rows.length));
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    var ok = urls.filter(function (u) { return !!u; });
+    if (!ok.length) {
+      $("dMsg").textContent = "上传失败：" + firstErr;
+      upBar(true, "上传失败：" + firstErr, 0, 100);
+      setTimeout(function () { upBar(false); }, 6000);
+      return toast("上传失败：" + firstErr);
+    }
+    /* 整组替换：选了几张就得全部传上去才写，只写一部分会把旧的删了还少图 */
+    if (ok.length !== rows.length) {
+      UPFAIL = { kind: kind || "detail", list: failed.slice() };
+      $("dMsg").textContent = "有 " + (rows.length - ok.length) + " 张没传上去，已停止写入（原详情图未改），点上方「重试失败」";
+      upBar(true, "有 " + (rows.length - ok.length) + " 张没传上去，未写入；点重试", rows.length - ok.length, Math.round(ok.length * 100 / rows.length));
+      return;
+    }
+    var arr2 = null, back = false;
+    try { arr2 = await api("setDetailOrder", [SPU, CFG.poi, ok]); }
+    catch (eD) {
+      var mD = String(eD && eD.message || eD);
+      try { if (oldArr.length) { await api("setDetailOrder", [SPU, CFG.poi, oldArr]); back = true; } } catch (eR) { }
+      throw new Error(mD + (back ? ("（已把原来的 " + oldArr.length + " 张详情图写回去）") : ""));
+    }
+    var finalArr = (arr2 && arr2.length) ? arr2 : ok;
+    if (CUR && String(CUR.id) === SPU) PICS.details = finalArr;
+    markUp(SPU);   /* 单品详情页单独传的也算已上传 */
+    markDUp(SPU);   /* 详情图单独有详情图上传状态，不再只标主图 */
+    if (CUR && String(CUR.id) === SPU) { try { refreshDetailStats(); } catch (eS) { } }
+    if (CUR && String(CUR.id) === SPU) renderPics();
+    await refreshPic(SPU, "detail");
+    var arc2 = archiveDetails(SPU, finalArr, ok, b64s, rows.map(function (r) { return list[r.idx - 1].id; }), rows.map(function (r) { return list[r.idx - 1].path || ""; }));
+    var extra = (dups.length ? "（自动跳过 " + dups.length + " 张重复图）" : "") + (bad.length ? "（跳过读不出来的 " + bad.length + " 张）" : "");
+    $("dMsg").textContent = "详情图已整组替换成 " + ok.length + " 张（旧的 " + oldArr.length + " 张已删）" + extra +
+      (arc2.n ? ("；详情图已备份 " + arc2.n + " 张 → 无框详情图/" + arc2.code + "/") : "");
+    upBar(true, "详情图已整组替换成 " + ok.length + " 张（旧的 " + oldArr.length + " 张已删）", 0, 100);
+    setTimeout(function () { upBar(false); }, 2600);
+    toast("详情图已整组替换成 " + ok.length + " 张（旧的 " + oldArr.length + " 张已删）" + extra + (arc2.n ? "，详情图备份 " + arc2.n + " 张" : ""));
+    /* 传完把详情图区滚进视野，直接看到换上去的图 */
+    try { $("dDets").scrollIntoView({ block: "center" }); } catch (e3) { }
+  } catch (eU) {
+    var mU = String(eU && eU.message || eU);
+    try { $("dMsg").textContent = "上传出错：" + mU; } catch (eM) { }
+    upBar(true, "上传出错：" + mU, 0, 100);
+    setTimeout(function () { upBar(false); }, 8000);
+    toast("上传出错：" + mU);
+  } finally { UPBUSY = false; UPBUSY_T = 0; }
+}
 async function uploadEntries(kind, list, framed) {
   if (!CUR) return toast("先打开一个商品");
   if (!(isMainKind(kind) ? requireFeat("main_upload") : requireFeat("detail_upload"))) return;
   if (UPBUSY && (Date.now() - UPBUSY_T) < 180000) return toast("上一批还在传，等它传完再点");
   if (!list.length) return toast("没选到图");
+  /* 详情图：整组替换（店里旧的详情图全删，换成这一批）——走单独一条线，不再追加 */
+  if (!isMainKind(kind)) return uploadDetailEntries(list, "detail");
   if (framed && !frameReady()) {
     toast("这个店还没设边框：选一张，选完自动继续");
     pickFrame(function () { uploadEntries(kind, list, framed); });
@@ -6091,25 +6351,16 @@ async function uploadEntries(kind, list, framed) {
   }
   UPBUSY = true; UPBUSY_T = Date.now();
   UPFAIL = { kind: "", list: [] };
-  var MAIN = isMainKind(kind);
-  if (!MAIN) framed = false;   /* 详情图不需要套框：原比例直传（宽≥640、高≤960、单张≤2M、最多 20 张） */
   try {
   /* 主图最多 8 张：选了 N 张就全部上传，不再按「原图还能加几张」截断。
-     addMain 会把新图放最前面，N=8 时旧图全部被顶掉，N<8 时自动保留旧图最前 (8-N) 张。
-     详情图仍是追加，最多 20 张（不套框、宽≥640、高≤960、单张≤2M）。 */
-  var cap = MAIN ? 8 : DETMAX;
-  if (MAIN) {
-    if (list.length > cap) { list = list.slice(0, cap); toast("主图最多 " + cap + " 张，只传前 " + cap + " 张"); }
-  } else {
-    var room = Math.max(0, cap - PICS.details.length);
-    if (!room) { toast("详情图已经有 " + cap + " 张了，先删掉不用的再传"); upBar(false); return; }
-    if (list.length > room) { list = list.slice(0, room); toast("详情图最多 " + cap + " 张，这个商品还能加 " + room + " 张，只传前 " + room + " 张"); }
-  }
+     addMain 会把新图放最前面，N=8 时旧图全部被顶掉，N<8 时自动保留旧图最前 (8-N) 张。 */
+  var cap = 8;
+  if (list.length > cap) { list = list.slice(0, cap); toast("主图最多 " + cap + " 张，只传前 " + cap + " 张"); }
   var head = framed ? "套框并上传 " : "上传 ";
   $("dMsg").textContent = (framed ? "正在套框上传 " : "正在压缩上传 ") + list.length + " 张，别退出…";
   upBar(true, head + "0/" + list.length + "…", 0, 0);
   var urls = new Array(list.length);
-  var b64s = new Array(list.length);   /* 主图留无框原图、详情图留直传图，传完按 UPC 存档（详情图存 XD 开头） */
+  var b64s = new Array(list.length);   /* 主图留无框原图，传完按 UPC 存档 */
   var failed = [];
   var SPU = String(CUR.id);          /* 上传中途切商品也不会窜到别的商品上 */
   var cur = 0, done = 0, fails = 0, firstErr = "";
@@ -6117,8 +6368,8 @@ async function uploadEntries(kind, list, framed) {
     while (cur < list.length) {
       var i = cur++;
       try {
-        var res = MAIN ? await prepareEntry(list[i], framed) : await prepareDetailEntry(list[i]);
-        if (b64s) b64s[i] = MAIN ? res.raw : res.up;
+        var res = await prepareEntry(list[i], framed);
+        if (b64s) b64s[i] = res.raw;
         var b64 = res.up;
         var u = "", last = null;
         for (var t = 0; t < 2 && !u; t++) {
@@ -6145,7 +6396,7 @@ async function uploadEntries(kind, list, framed) {
     return toast("上传失败：" + firstErr);
   }
   /* 主图选了几张就必须全部成功；只成功一部分时不写入，避免把原主图顶掉一半。 */
-  if (MAIN && ok.length !== list.length) {
+  if (ok.length !== list.length) {
     UPFAIL = { kind: kind, list: list.slice() };
     $("dMsg").textContent = "有 " + (list.length - ok.length) + " 张没传上去，已停止写入（原主图未改），点上方「重试失败」";
     upBar(true, "有 " + (list.length - ok.length) + " 张没传上去，未写入；点重试", list.length - ok.length, Math.round(ok.length * 100 / list.length));
@@ -6153,23 +6404,16 @@ async function uploadEntries(kind, list, framed) {
   }
   try {
     var arc = { n: 0, code: "" };
-    if (MAIN) {
-      var arr = await api("addMain", [SPU, CFG.poi, ok]);
-      if (CUR && String(CUR.id) === SPU) PICS.mains = arr || PICS.mains;
-      arc = archiveMains(SPU, arr, urls, b64s, list.map(function (o) { return o.id; }), list.map(function (o) { return o.path || ""; }));
-    } else {
-      var arr2 = await api("addDetail", [SPU, CFG.poi, ok]);
-      if (CUR && String(CUR.id) === SPU) PICS.details = arr2 || PICS.details;
-      arc = archiveDetails(SPU, arr2 || [], ok, b64s, list.map(function (o) { return o.id; }), list.map(function (o) { return o.path || ""; }));
-    }
+    var arr = await api("addMain", [SPU, CFG.poi, ok]);
+    if (CUR && String(CUR.id) === SPU) PICS.mains = arr || PICS.mains;
+    arc = archiveMains(SPU, arr, urls, b64s, list.map(function (o) { return o.id; }), list.map(function (o) { return o.path || ""; }));
     markUp(SPU);   /* 单品详情页单独传的也算已上传 */
-    if (!MAIN) markDUp(SPU);   /* 详情图单独有详情图上传状态，不再只标主图 */
-    if (CUR && String(CUR.id) === SPU) { try { refreshDetailStats(); } catch (eS) { } }
     if (CUR && String(CUR.id) === SPU) renderPics();
-    await refreshPic(SPU, MAIN ? "main" : "detail");
-    var finalN = MAIN && arr ? arr.length : ok.length;
-    $("dMsg").textContent = "已加 " + ok.length + " 张" + (MAIN ? "，最终主图 " + finalN + " 张" : "") + (fails ? "（失败 " + fails + " 张：" + firstErr + "）" : "") +
-      (arc.n ? (MAIN ? ("；原图已存 " + arc.n + " 张 → 无框原图/" + arc.code + "/") : ("；详情图已备份 " + arc.n + " 张 → 无框详情图/" + arc.code + "/")) : "");
+    await refreshPic(SPU, "main");
+    var finalN = arr ? arr.length : ok.length;
+    $("dMsg").textContent = "已加 " + ok.length + " 张，最终主图 " + finalN + " 张" +
+      (fails ? "（失败 " + fails + " 张：" + firstErr + "）" : "") +
+      (arc.n ? ("；原图已存 " + arc.n + " 张 → 无框原图/" + arc.code + "/") : "");
     if (fails) {
       UPFAIL = { kind: kind, list: failed };
       upBar(true, "已加 " + ok.length + " 张，失败 " + fails + " 张", fails, 100);
@@ -6177,9 +6421,9 @@ async function uploadEntries(kind, list, framed) {
       upBar(true, "已加 " + ok.length + " 张", 0, 100);
       setTimeout(function () { upBar(false); }, 2600);
     }
-    toast("已加 " + ok.length + " 张" + (fails ? "，失败 " + fails + " 张" : "") + (arc.n ? (MAIN ? "，原图存了 " : "，详情图备份 ") + arc.n + " 张" : ""));
-    /* 传完把主图/详情图区滚进视野，直接看到换上去的图 */
-    try { $(MAIN ? "dMains" : "dDets").scrollIntoView({ block: "center" }); } catch (e3) { }
+    toast("已加 " + ok.length + " 张" + (fails ? "，失败 " + fails + " 张" : "") + (arc.n ? "，原图存了 " + arc.n + " 张" : ""));
+    /* 传完把主图区滚进视野，直接看到换上去的图 */
+    try { $("dMains").scrollIntoView({ block: "center" }); } catch (e3) { }
   } catch (e) { $("dMsg").textContent = "写入失败：" + String(e.message || e); upBar(true, "写入失败：" + String(e.message || e), 0, 100); setTimeout(function () { upBar(false); }, 6000); }
   } catch (eU) {
     var mU = String(eU && eU.message || eU);
@@ -6254,7 +6498,16 @@ function noFrameFitB64(o, withFp) {
   return (async function () {
     var s = await srcFor(o);
     try {
-      var im = await MTCompose.loadImg(s.src);
+      var im = null;
+      try { im = await MTCompose.loadImg(s.src); }
+      catch (eL0) {
+        /* 相册图第一次读不出来（缓存的那份坏了/被清了）：把缓存的 full 丢掉，让原生重新从相册解一张再试一次 */
+        if (!o.lib && !o.file) {
+          o.full = null;
+          try { var s2 = await srcFor(o); if (s2 && s2.src && s2.src !== s.src) im = await MTCompose.loadImg(s2.src); } catch (eL1) { }
+        }
+        if (!im) throw eL0;
+      }
       var w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
       var k = 1;
       if (w0 < 640) k = 640 / w0;
@@ -7409,7 +7662,7 @@ async function runBulk(kind) {
         var nm = (nameOf(pg) || spu).slice(0, 14);
         if (!g || !g.length) { bad++; BULKSTAT[spu] = "fail"; BULKERR[spu] = "这一组没有图"; bulkLog("未上传 " + (gi + 1) + "/" + total + "：" + nm + "（没有配图）"); continue; }
         /* 主图：选了 N 张就全传，8 张覆盖旧图，少于 8 张由 addMain 用旧图前几张补满。
-           详情图：按顺序追加到详情图末尾，最多 20 张（超出按剩余张数截，不套框）。 */
+           详情图：整组替换——店里原有的详情图全部删掉，换成这一组（最多 20 张，不套框）。 */
         var use = g.slice(0, bkCap());
         bulkLog((det ? (framed ? "详情图套框 " : "详情图直传 ") : (both ? "主图+详情图 " : (framed ? "补传 " : "直传 "))) + (gi + 1) + "/" + total + "：" + nm + "（" + use.length + " 张" + (both ? "：前 " + Math.min(8, use.length) + " 张主图 + 全部详情图" : "") + "）");
         try {
@@ -7419,7 +7672,7 @@ async function runBulk(kind) {
             queueDelIds(rd.arcIds);
             BULKSTAT[spu] = "uploaded"; delete BULKERR[spu];
             markDUp(spu);
-            bulkLog("已上传详情图 " + nm + "：追加 " + rd.ok + " 张，现在详情图 " + rd.final + " 张" + (rd.cut ? "（多出的 " + rd.cut + " 张没传，最多 20 张）" : "") + (rd.arc ? "，详情图已备份 " + rd.arc + " 张（无框原图/" + rd.code + "/XD…）" : ""));
+            bulkLog("已上传详情图 " + nm + "：整组换成 " + rd.ok + " 张（旧的 " + (rd.old || 0) + " 张已删）" + (rd.dup ? "，去重跳过 " + rd.dup + " 张" : "") + (rd.skip ? "，读不了跳过 " + rd.skip + " 张" : "") + (rd.cut ? "（多出的 " + rd.cut + " 张没传，最多 20 张）" : "") + (rd.arc ? "，详情图已备份 " + rd.arc + " 张（无框详情图/" + rd.code + "/XD…）" : ""));
           } else if (both) {
             var r1 = await bulkUploadOne(spu, use.slice(0, 8), framed, nm);
             markUp(spu); arcN += (r1.arc || 0); queueDelIds(r1.arcIds);
@@ -7428,16 +7681,11 @@ async function runBulk(kind) {
               ok++; arcN += (rd1.arc || 0); queueDelIds(rd1.arcIds);
               markDUp(spu);
               BULKSTAT[spu] = "uploaded"; delete BULKERR[spu];
-              bulkLog("已上传主图+详情图 " + nm + "：主图 " + r1.ok + " 张（最终 " + (r1.final || r1.ok) + " 张）+ 详情图 " + rd1.ok + " 张（现在 " + rd1.final + " 张）" + (rd1.cut ? "（详情图多出的 " + rd1.cut + " 张没传，满 20 张）" : "") + ((r1.arc || rd1.arc) ? "，已备份主图 " + (r1.arc || 0) + " 张 + 详情图 " + (rd1.arc || 0) + " 张" : ""));
+              bulkLog("已上传主图+详情图 " + nm + "：主图 " + r1.ok + " 张（最终 " + (r1.final || r1.ok) + " 张）+ 详情图 " + rd1.ok + " 张（整组替换，旧的 " + (rd1.old || 0) + " 张已删，现在 " + rd1.final + " 张）" + (rd1.cut ? "（详情图多出的 " + rd1.cut + " 张没传，满 20 张）" : "") + ((r1.arc || rd1.arc) ? "，已备份主图 " + (r1.arc || 0) + " 张 + 详情图 " + (rd1.arc || 0) + " 张" : ""));
             } catch (e2) {
-              if (e2 && e2.full) {
-                ok++; BULKSTAT[spu] = "uploaded"; delete BULKERR[spu];
-                bulkLog("已上传主图 " + nm + "：" + r1.ok + " 张；详情图已满 20 张，这次没传详情图");
-              } else {
-                bad++; if (!firstErr) firstErr = String(e2 && e2.message || e2);
-                BULKSTAT[spu] = "fail"; BULKERR[spu] = "主图已传好，详情图没传上：" + String(e2 && e2.message || e2);
-                bulkLog("主图已上传 " + nm + "，详情图失败：" + String(e2 && e2.message || e2));
-              }
+              bad++; if (!firstErr) firstErr = String(e2 && e2.message || e2);
+              BULKSTAT[spu] = "fail"; BULKERR[spu] = "主图已传好，详情图没传上：" + String(e2 && e2.message || e2);
+              bulkLog("主图已上传 " + nm + "，详情图失败：" + String(e2 && e2.message || e2));
             }
           } else {
             var r = await bulkUploadOne(spu, use, framed, nm);
@@ -7447,8 +7695,7 @@ async function runBulk(kind) {
             markUp(spu);
           }
         } catch (e) {
-          if (det && e && e.full) { BULKSTAT[spu] = "full"; BULKERR[spu] = String(e.message || e); }
-          else { bad++; if (!firstErr) firstErr = String(e.message || e); BULKSTAT[spu] = "fail"; BULKERR[spu] = String(e.message || e); }
+          bad++; if (!firstErr) firstErr = String(e.message || e); BULKSTAT[spu] = "fail"; BULKERR[spu] = String(e.message || e);
         }
         bulkProg(Math.round((gi + 1) * 100 / total) + "%");
       }

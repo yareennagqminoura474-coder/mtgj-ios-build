@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.2.9 · 详情图上传自动去重：同一张图重复只传第一张，不再被美团退回「图片详情不能包含重复图片」"
+    static let VER = "iOS 2.3.0 · 详情图整组替换 + 选图查重：重新上传详情图＝把旧的详情图全删再写新的，选图时重复的标红并自动取消勾选，单张读不出来不再整单失败"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

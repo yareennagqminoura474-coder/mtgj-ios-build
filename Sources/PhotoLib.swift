@@ -217,7 +217,8 @@ final class PhotoLib {
         if pid.isEmpty { return nil }
         let fm = FileManager.default
         let f = cacheDir.appendingPathComponent((full ? "f_" : "t_") + keyOf(pid) + ".jpg")
-        if let d = try? Data(contentsOf: f), d.count > 300 { return d }
+        if let d = try? Data(contentsOf: f), d.count > 300, UIImage(data: d) != nil { return d }
+        try? fm.removeItem(at: f)   /* 缓存坏了（写到一半/解不出图）：删掉，下面从相册重新解一张 */
         let assets = PHAsset.fetchAssets(withLocalIdentifiers: [pid], options: nil)
         guard let a = assets.firstObject else { return nil }
         let opt = PHImageRequestOptions()
