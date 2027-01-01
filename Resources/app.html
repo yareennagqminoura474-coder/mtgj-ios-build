@@ -849,20 +849,22 @@ body.split #phBulkT{font-size:14px}
       <div style="flex:1;min-width:0">
         <div style="font-weight:700;font-size:15px;color:#a3193c" id="phBulkT">第 1 个商品</div>
         <div class="mt" id="phBulkSub" style="display:none;margin-top:3px"></div>
-        <div class="mt" id="phBulkNav" style="margin-top:6px;display:flex;align-items:center;gap:8px">
-          <button class="mini" onclick="bPicStep(-1)" style="padding:2px 9px">‹ 上一张</button>
-          <button class="mini" onclick="bPicStep(1)" style="padding:2px 9px">下一张 ›</button>
+        <div class="mt" id="phBulkNav" style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span id="phBulkSteps" style="display:flex;align-items:center;gap:8px">
+            <button class="mini" onclick="bPicStep(-1)" style="padding:2px 9px">‹ 上一张</button>
+            <button class="mini" onclick="bPicStep(1)" style="padding:2px 9px">下一张 ›</button>
+          </span>
           <button class="mini" id="phDetailBtn" onclick="bulkViewDetail()" style="padding:2px 9px;font-weight:700;color:#7a3ea8">看商品详情</button>
         </div>
       </div>
     </div>
-    <div class="row" style="margin-top:8px">
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
       <button class="mini" onclick="bulkIdent()" style="font-weight:700;color:#a3193c">识图这个 ↑</button>
       <button class="mini" onclick="bulkSearchName()" style="font-weight:700;color:#a3193c">搜名字</button>
       <button class="mini" id="phAutoBtn" onclick="toggleAutoFill()">流水线：开</button>
       <button class="mini" onclick="phGrabFresh()">勾刚存的</button>
     </div>
-    <div class="row" style="margin-top:6px">
+    <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
       <button class="mini" id="phSideBtn" onclick="bulkSkipSide()" style="color:#a3193c;font-weight:700">不传主图，选详情图</button>
       <button class="mini" id="phSkipBtn" onclick="bulkSkip()">跳过整个商品</button>
       <button class="mini" id="phBackSideBtn" onclick="bulkBackSide()" style="display:none">回选主图</button>
@@ -4890,7 +4892,8 @@ function renderBulkPic(spu) {
     else { im.removeAttribute("src"); im.style.display = "none"; }
   }
   if (bd) bd.textContent = n ? (i + 1) + "/" + n : "无图";
-  if (nav) nav.style.display = n > 1 ? "flex" : "none";
+  var stp = $("phBulkSteps"); if (stp) stp.style.display = n > 1 ? "flex" : "none";
+  if (nav) nav.style.display = "flex";
 }
 /* 换一张：±1 循环，切了就记住这个商品看到第几张 */
 function bPicStep(d) {

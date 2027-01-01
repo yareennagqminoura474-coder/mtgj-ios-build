@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.4 · 配图选图时也能看商品详情：批量配图选图界面（第几个/…那个页面）加了「看商品详情」按钮，点一下就能看到这个商品现有的全部主图和详情图，看完点返回回到刚才选图的位置，不用退出批量"
+    static let VER = "iOS 2.3.5 · 选图界面修两处：两排小按钮改成自动换行，之前屏幕窄时最后那个「取消选图」被截得只剩一个「取」字，现在全部显示、点得到；「看商品详情」按钮不再因为商品只有 1 张主图而跟着上一张/下一张一起被藏起来，一直显示"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
