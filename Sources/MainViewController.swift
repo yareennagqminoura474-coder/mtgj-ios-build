@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.0 · 详情图整组替换 + 选图查重：重新上传详情图＝把旧的详情图全删再写新的，选图时重复的标红并自动取消勾选，单张读不出来不再整单失败"
+    static let VER = "iOS 2.3.1 · 上传可撤回 + 传主图前确认：主图/详情图传错了能在分组卡或商品详情页点「撤回上次上传」恢复原来的图；已有主图时先确认，竖长图像详情图会警告"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
