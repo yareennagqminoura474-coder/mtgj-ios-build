@@ -186,6 +186,7 @@ body.split #phBulkT{font-size:14px}
   <div id="t2" onclick="tab(2)">批量</div>
   <div id="t3" onclick="tab(3)">套框</div>
   <div id="t4" onclick="tab(4)">设置</div>
+  <div id="t5" onclick="tab(5)">商品库</div>
 </div>
 
 <!-- ========== 商品 ========== -->
@@ -441,6 +442,29 @@ body.split #phBulkT{font-size:14px}
   </div>
 </div>
 
+<!-- ========== 商品库 ========== -->
+<div class="wrap hide" id="p5">
+  <div class="card">
+    <h3>商品库（公共库 · 按 UPC 存主图/详情图）</h3>
+    <div id="libHead" class="mt" style="margin-top:0;line-height:1.7">上传主图/详情图时（备份开着、账号已登录）会自动进商品库。点「刷新商品库」看库里所有 UPC；点某个 UPC 的「看全部图片」就把它的主图和详情图全部展开。</div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" style="margin:0" onclick="libScan(true)">刷新商品库</button>
+      <button class="btn ghost" style="margin:0" onclick="libMatchShop()">按 UPC 对库（本店有多少在库里）</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost" style="margin:0;color:#0e8a4f;font-weight:700" onclick="libUploadLocal()">把本机备份传到商品库（补齐没传过的）</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <input id="libKw" placeholder="搜 UPC / 条形码 / 商品名（输几位数字就行）" style="flex:1;min-width:0" oninput="libRender()">
+      <button class="btn ghost" style="margin:0" onclick="libRender()">搜索</button>
+    </div>
+    <div id="libMatchBox" style="margin-top:6px;font-size:12px;line-height:1.7"></div>
+    <div id="libBox" style="margin-top:8px;font-size:12px;line-height:1.7">点上面「刷新商品库」列出库里所有 UPC。</div>
+    <div id="libViewBox" style="margin-top:6px"></div>
+  </div>
+  <div class="mt" style="padding:0 4px 20px">同一个 UPC 的图按位次存：主图 0~7（ZS0…）、详情图 0~19（XD0…），新传的覆盖同位次的旧图。「上新 / 重新走一遍」时，直接按 UPC 从商品库取图（批量里的「商品库一键配图」、商品详情页的「用商品库存图替换主图」、商品库页的「按 UPC 对库」一键铺）。</div>
+</div>
+
 <!-- ========== 设置 ========== -->
 <div class="wrap hide" id="p4">
   <div class="card" id="accCard">
@@ -512,23 +536,6 @@ body.split #phBulkT{font-size:14px}
       <button class="btn ghost" style="margin:0" onclick="exportCsvDownload()">导出商品+状态 CSV</button>
     </div>
     <div id="bakStats" style="margin-top:8px;font-size:12px;line-height:1.7">点「刷新备份统计」查看主图备份、详情图备份各有几个商品、多少张、哪些还没备份。</div>
-  </div>
-  <div class="card">
-    <h3>商品库（公共库：所有用户登录都能看、能搜、能按 UPC 套用）</h3>
-    <div class="row" style="margin-top:8px">
-      <button class="btn ghost" style="margin:0" onclick="libScan(true)">刷新商品库</button>
-      <button class="btn" style="margin:0" onclick="libMatchShop()">按 UPC 对库（本店有多少在库里）</button>
-    </div>
-    <div class="row" style="margin-top:6px">
-      <input id="libKw" placeholder="搜 UPC / 条形码（输几位数字就行）" style="flex:1;min-width:0" oninput="libRender()">
-      <button class="btn ghost" style="margin:0" onclick="libRender()">搜索</button>
-    </div>
-    <div class="row" style="margin-top:6px">
-      <button class="btn ghost" style="margin:0" onclick="libUploadLocal()">把本机备份传到公共库</button>
-    </div>
-    <div id="libBox" style="margin-top:8px;font-size:12px;line-height:1.7">这是所有人共用的公共商品库（存在软件云端）：谁登录都能看、能搜。点「刷新商品库」列出库里所有 UPC、各有多少张主图 / 详情图，上面搜索框输 UPC 就能搜；点「按 UPC 对库」看本店商品有多少个库里有图，再一键把库里的图铺到本店。上传主图/详情图时（备份开着）会自动进公共库；以前手机里已有的备份，点「把本机备份传到公共库」补齐，别人也能搜到用。</div>
-    <div id="libMatchBox" style="margin-top:6px;font-size:12px;line-height:1.7"></div>
-    <div id="libViewBox" style="margin-top:6px"></div>
   </div>
   <div class="card">
     <h3>云端同步（上传状态跟账号走，不用连同一 WiFi）</h3>
@@ -4995,7 +5002,7 @@ function preselectSide(spu, side) {
 /* 相册底部主按钮（phDone）统一走这里：保存当前这一侧（主图或详情图）的分组并排队上传
    主图传完：不跳转，自动切到同一个商品的「详情图」那一步继续选；
    详情图传完：才进下一个商品（需要的话自动识图下一个）。 */
-async function bulkDoneGroup(auto) {
+function bulkDoneGroup(auto) {
   if (!BULKMODE || !BULKQ.length) return;
   var spu = String(BULKQ[BULKQI]), side = BULKSIDE, det = side === "detail";
   var solo = BULKSOLO === side;      /* 只传主图 / 只传详情图：传完这一侧直接下一个商品，不切到另一侧 */
@@ -5018,12 +5025,6 @@ async function bulkDoneGroup(auto) {
       return toast(det ? ("详情图最多 " + cap + " 张，现在选了 " + its.length + " 张，先取消几张")
         : ("一个商品最多 8 张主图，现在选了 " + its.length + " 张，先取消几张"));
     }
-  }
-  /* 6.07：往主图写之前先确认（店里已有主图时）：防把详情图当主图传、把旧主图顶掉 */
-  if (!det) {
-    var okMain = await mainWriteOk(spu, its);
-    if (!okMain) return toast("已取消：没有传到主图");
-    if (!BULKMODE || String(BULKQ[BULKQI]) !== spu || BULKSIDE !== "main") return toast("已取消：选图时换了商品/步骤，重新点一次");
   }
   sideGrp(side)[spu] = its.map(function (p) {
     return { id: p.id, pid: p.pid, t: p.t, full: p.full || null, lib: p.lib || "", path: p.path || "", name: p.name || "" };
@@ -5605,7 +5606,6 @@ async function bulkUploadSide(spu, side) {
   if (BULKRUN || BULKUPBUSY) return toast("正在上传，等这一轮传完");
   var g = sideGrp(side)[spu] || [];
   if (!g.length) return toast("这一块还没配图，先点「选" + (side === "detail" ? "详情图" : "主图") + "」");
-  if (side === "main" && !(await mainWriteOk(spu, g))) return toast("已取消：没有传到主图");
   var issues = await precheckGroup(spu, side);
   if (issues.length && !confirm("上传前自检：" + (side === "detail" ? "详情图" : "主图") + "共 " + g.length + " 张，有 " + issues.length + " 个提醒：\n" + issues.slice(0, 6).join("\n") + (issues.length > 6 ? "\n…" : "") + "\n\n仍然上传吗？")) return;
   BULKSTAT[statKey(spu, side)] = "ready"; delete BULKERR[statKey(spu, side)];
@@ -6286,31 +6286,6 @@ async function undoUpload(spu, side) {
     toast("撤回失败：" + String(e && e.message || e));
   }
 }
-/* 传主图前问一句：店里已经有主图 → 先确认（选的大部分是竖长图再多提醒一句，防把详情图当主图传、把旧主图顶掉） */
-async function mainWriteOk(spu, list) {
-  spu = String(spu || ""); list = list || [];
-  if (!spu || !list.length) return true;
-  var p = prodById(spu) || {}, have = 0;
-  try { var dd = await api("detail", [spu, CFG.poi]) || {}; have = String(dd.picture || "").split(",").filter(function (x) { return !!x; }).length; } catch (e) { have = mainCountOf(p) || 0; }
-  if (!have) return true;   /* 店里还没主图：新图直接加，不会顶掉原来的东西 */
-  var nm = (nameOf(p) || spu).slice(0, 16), n = list.length, tall = 0, chk = Math.min(list.length, 12);
-  for (var i = 0; i < chk; i++) {
-    try {
-      var s0 = await srcFor(list[i]);
-      try {
-        var im = await MTCompose.loadImg(s0.src);
-        var w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
-        if (w0 && h0 && h0 > w0 * 1.25) tall++;
-      } finally { if (s0.tmp) { try { URL.revokeObjectURL(s0.src); } catch (e9) { } } }
-    } catch (e8) { }
-  }
-  var msg = "【" + nm + "】店里已经有 " + have + " 张主图。\n这次选的 " + n + " 张要传到【主图】：新图放最前面，旧主图会被顶掉" + (n >= 8 ? "（这次 8 张，旧的 8 张全被换掉）" : ("（最多顶掉 " + n + " 张）")) + "。";
-  if (tall >= Math.max(1, Math.ceil(chk / 2))) {
-    msg += "\n\n⚠ 这批图大部分是竖长图，看着像【详情图】。\n详情图不套框、也不该传到主图——想传详情图就点「取消」，改走「详情图」那边（上面有「不传主图，选详情图」）。";
-  }
-  msg += "\n\n确定传到【主图】吗？";
-  return confirm(msg);
-}
 /* 上传进度浮条 + 失败重试 */
 var UPFAIL = { kind: "", list: [] };
 /* 进度药丸放在屏幕上方、吸顶栏下面（不再压底部按钮条）：量一下当前吸顶的 .hd / .top 有多高，把药丸放到它下面一点 */
@@ -6474,12 +6449,6 @@ async function uploadEntries(kind, list, framed) {
   var b64s = new Array(list.length);   /* 主图留无框原图，传完按 UPC 存档 */
   var failed = [];
   var SPU = String(CUR.id);          /* 上传中途切商品也不会窜到别的商品上 */
-  /* 6.07：店里已有主图时先确认一次（防把详情图当主图传、把旧主图顶掉） */
-  if (!(await mainWriteOk(SPU, list))) {
-    upBar(false);
-    try { $("dMsg").textContent = "已取消：没有传到主图"; } catch (eG) { }
-    return toast("已取消，没传到主图");
-  }
   var cur = 0, done = 0, fails = 0, firstErr = "";
   async function worker() {
     while (cur < list.length) {
@@ -7097,34 +7066,95 @@ function libScan(show) {
   cloudCall("/api/lib/list", {}, function (ok, d) {
     if (!ok) { box.innerHTML = '<div class="mt" style="margin:0">读取公共商品库失败：' + esc(cloudErrText(d)) + '</div>'; if (show) toast("公共商品库读取失败：" + cloudErrText(d)); return; }
     LIBS.codes = d.codes || []; LIBS.tm = d.tm || 0; LIBS.td = d.td || 0; LIBS.byCode = {}; LIBS.match = null;
+    try { LIBROW = {}; } catch (eLR) { }
     LIBS.codes.forEach(function (x) { LIBS.byCode[String(x.code)] = x; });
     if ($("libMatchBox")) $("libMatchBox").innerHTML = "";
     libRender();
     if (show) toast("公共商品库：" + LIBS.codes.length + " 个 UPC，主图 " + LIBS.tm + " 张，详情图 " + LIBS.td + " 张");
   });
 }
+/* 商品库页面：每个 UPC 一张卡（UPC + 本店商品名 + 主图/详情图张数），点开在这儿直接展开全部图片 */
+var LIBROW = {};      /* code -> {m:[{pos,data}], d:[...]} */
+function libShopNames() {
+  var m = {};
+  (PROD || []).forEach(function (p) {
+    var c = archCode(p.id);
+    if (c && c.indexOf("SPU") !== 0 && !m[c]) m[c] = nameOf(p) || "";
+  });
+  return m;
+}
+function libRowBox(code) { return $("libRowBox_" + String(code).replace(/[^0-9A-Za-z_-]/g, "_")); }
 function libRender() {
   var box = $("libBox"); if (!box) return;
-  if (!LIBS.codes.length) { box.innerHTML = '<div class="mt" style="margin:0">公共商品库里还没有图：上传主图/详情图时（备份开着）会自动传一份进来；本机以前已有的备份，点上面「把本机备份传到公共库」。</div>'; return; }
+  if (!LIBS.codes.length) { box.innerHTML = '<div class="mt" style="margin:0">商品库里还没有图：上传主图/详情图时（备份开着、账号已登录）会自动传进来；本机以前已有备份的，点上面「把本机备份传到商品库（补齐没传过的）」。</div>'; return; }
   var kw = "";
   try { kw = String(($("libKw") && $("libKw").value) || "").replace(/\s+/g, ""); } catch (e) { kw = ""; }
+  var nm = libShopNames();
   var list = LIBS.codes;
-  if (kw) list = LIBS.codes.filter(function (x) { return String(x.code).indexOf(kw) >= 0; });
-  var h = '<div style="font-weight:700">公共商品库：共 ' + LIBS.codes.length + ' 个 UPC · 主图 ' + LIBS.tm + ' 张 · 详情图 ' + LIBS.td + ' 张（所有用户共享，谁登录都能看）</div>';
+  if (kw) list = LIBS.codes.filter(function (x) { var n = String(nm[String(x.code)] || "").replace(/\s+/g, ""); return String(x.code).indexOf(kw) >= 0 || n.indexOf(kw) >= 0; });
+  var h = '<div style="font-weight:700">商品库共 ' + LIBS.codes.length + ' 个 UPC · 主图 ' + LIBS.tm + ' 张 · 详情图 ' + LIBS.td + ' 张（所有用户共享，谁登录都能看）</div>';
   if (kw) h += '<div class="mt" style="margin:2px 0 0">搜「' + esc(kw) + '」找到 ' + list.length + ' 个 UPC</div>';
-  if (!list.length) { box.innerHTML = h + '<div class="mt" style="margin:0">公共商品库里没有这个 UPC：说明还没人传过这个条码的图。你把它配好图上传（备份开着）就会进公共库，别人也能搜到用。</div>'; return; }
-  h += '<div style="max-height:190px;overflow:auto;border:1px solid #f0f2f6;border-radius:8px;padding:6px 8px;margin-top:4px">';
+  if (!list.length) { box.innerHTML = h + '<div class="mt" style="margin:0">没搜到：要么还没人传过这个条码的图，要么换个关键词（UPC 输几位数字就行）。</div>'; return; }
+  h += '<div style="margin-top:4px">';
   list.slice(0, 300).forEach(function (x) {
-    var code = String(x.code);
-    h += '<div style="display:flex;align-items:center;gap:5px;padding:2px 0">' +
-      '<span style="flex:1;min-width:0;word-break:break-all">' + esc(code) + ' · 主 ' + (x.m | 0) + ' · 详 ' + (x.d | 0) + '</span>' +
-      ((x.m | 0) ? '<button class="mini" style="padding:2px 7px" onclick="libView(\'' + esc(code) + '\',\'main\')">主图</button>' : '') +
-      ((x.d | 0) ? '<button class="mini" style="padding:2px 7px" onclick="libView(\'' + esc(code) + '\',\'detail\')">详情图</button>' : '') +
-      '</div>';
+    var code = String(x.code), cid = code.replace(/[^0-9A-Za-z_-]/g, "_");
+    var nmx = nm[code] ? ('<span class="mt">' + esc(String(nm[code]).slice(0, 18)) + '</span>') : '';
+    h += '<div style="border:1px solid #eef0f4;border-radius:10px;padding:6px 8px;margin-bottom:6px" id="libRow_' + cid + '">' +
+      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+      '<b style="font-size:13px;word-break:break-all">' + esc(code) + '</b>' + nmx +
+      '<span class="mt" style="margin-left:auto">主 ' + (x.m | 0) + ' · 详 ' + (x.d | 0) + '</span></div>' +
+      '<div class="row" style="margin-top:5px">' +
+      '<button class="mini" style="padding:3px 8px" onclick="libRowToggle(\'' + esc(code) + '\')">看全部图片（主 ' + (x.m | 0) + ' / 详 ' + (x.d | 0) + '）</button>' +
+      ((x.m | 0) ? '<button class="mini" style="padding:3px 8px" onclick="libRowToggle(\'' + esc(code) + '\',\'main\')">只看主图</button>' : '') +
+      ((x.d | 0) ? '<button class="mini" style="padding:3px 8px" onclick="libRowToggle(\'' + esc(code) + '\',\'detail\')">只看详情图</button>' : '') +
+      '</div><div id="libRowBox_' + cid + '" style="margin-top:4px"></div></div>';
   });
   h += '</div>';
-  if (list.length > 300) h += '<div class="mt">只列出前 300 个 UPC，要用搜索框搜具体 UPC</div>';
+  if (list.length > 300) h += '<div class="mt">只列出前 300 个 UPC，要用搜索框搜具体 UPC / 商品名</div>';
   box.innerHTML = h;
+}
+function libRowToggle(code, only) {
+  code = String(code);
+  var bx = libRowBox(code); if (!bx) return;
+  var wantM = only !== "detail", wantD = only !== "main";
+  if (bx.getAttribute("data-open") === "1" && bx.getAttribute("data-only") === String(only || "")) { bx.innerHTML = ""; bx.setAttribute("data-open", "0"); bx.setAttribute("data-only", ""); return; }
+  bx.setAttribute("data-open", "1"); bx.setAttribute("data-only", String(only || ""));
+  var cache = LIBROW[code];
+  if (cache && (cache.m || !wantM) && (cache.d || !wantD)) { libRowPaint(code, bx, only); return; }
+  bx.innerHTML = '<div class="mt">正在从商品库读取 ' + esc(code) + ' 的图片…</div>';
+  var need = [];
+  if (wantM && !(cache && cache.m)) need.push("m");
+  if (wantD && !(cache && cache.d)) need.push("d");
+  (function step() {
+    if (!need.length) { libRowPaint(code, bx, only); return; }
+    var k = need.shift();
+    libFetchAll(code, k, function (items) {
+      LIBROW[code] = LIBROW[code] || {};
+      LIBROW[code][k] = items ? items.map(function (it) { return { pos: it.pos | 0, data: it.data }; }) : [];
+      step();
+    });
+  })();
+}
+function libRowPaint(code, bx, only) {
+  var c = LIBROW[code] || {}, m = c.m || [], d = c.d || [];
+  function sorted(arr) { return arr.slice().sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); }); }
+  function grid(arr, kind) {
+    arr = sorted(arr);
+    if (!arr.length) return '<div class="mt">商品库里没有这一组图</div>';
+    return '<div class="grid">' + arr.map(function (it, k) {
+      return '<div class="it" onclick="libRowBig(\'' + esc(code) + '\',\'' + kind + '\',' + k + ')"><img loading="lazy" decoding="async" src="' + esc(it.data) + '"><div style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.66);color:#fff;font-size:11px;border-radius:4px;padding:0 4px">' + ((it.pos >= 0 ? it.pos : 0) + 1) + '</div></div>';
+    }).join("") + '</div>';
+  }
+  var h = "";
+  if (only !== "detail") h += '<div style="font-weight:700;color:#a3193c;margin-top:4px">主图 ' + m.length + ' 张</div>' + grid(m, "m");
+  if (only !== "main") h += '<div style="font-weight:700;color:#7a3ea8;margin-top:4px">详情图 ' + d.length + ' 张</div>' + grid(d, "d");
+  bx.innerHTML = h;
+}
+function libRowBig(code, kind, k) {
+  var c = LIBROW[code] || {};
+  var arr = ((kind === "d" ? c.d : c.m) || []).slice().sort(function (a, b) { return (a.pos < 0 ? 99 : a.pos) - (b.pos < 0 ? 99 : b.pos); });
+  LIBVF = arr.map(function (it) { return it.data; });
+  libBig(k);
 }
 function libView(code, kind) {
   var vb = $("libViewBox"); if (!vb) return;
@@ -8082,13 +8112,16 @@ function tab(n) {
   CUR_TAB = n;
   $("t1").className = n === 1 ? "on" : ""; $("t2").className = n === 2 ? "on" : "";
   $("t3").className = n === 3 ? "on" : ""; $("t4").className = n === 4 ? "on" : "";
+  $("t5").className = n === 5 ? "on" : "";
   $("p1").className = "wrap" + (n === 1 ? "" : " hide");
   $("p2").className = "wrap" + (n === 2 ? "" : " hide");
   $("p3").className = "wrap" + (n === 3 ? "" : " hide");
   $("p4").className = "wrap" + (n === 4 ? "" : " hide");
+  $("p5").className = "wrap" + (n === 5 ? "" : " hide");
   if (n === 1) renderList();
   if (n === 2) { renderBatchList(); renderBulkGroups(); refreshBulkFrameBtn(); }
   if (n === 4) { try { loadBackupStats(); } catch (e4) { } try { syncLoadAddr(); if ($("syncMsg") && _SYNC_LAST) $("syncMsg").textContent = _SYNC_LAST; } catch (e5) { } }
+  if (n === 5) { try { if (LIBS.codes.length) libRender(); } catch (e6) { } try { libScan(false); } catch (e7) { } }
   window.scrollTo(0, 0);
 }
 function jumpUpload() {
