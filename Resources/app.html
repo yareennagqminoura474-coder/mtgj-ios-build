@@ -232,6 +232,9 @@ body.split #phBulkT{font-size:14px}
       </select>
       <button class="mini" onclick="addSavedFilter()">存当前筛选</button>
     </div>
+    <div class="row" style="margin-top:6px">
+      <button class="mini" style="padding:8px 0;font-size:12px;color:#a3193c;border-color:#ffd0dd;background:#fff7fa;font-weight:700" onclick="resetAllFilters()">↺ 一键还原筛选（清空搜索/状态/分类等条件）</button>
+    </div>
     <div id="savedFilters" class="row" style="margin-top:6px"></div>
     <div id="todoBox" style="margin-top:8px;border:1px solid #eef0f4;border-radius:12px;padding:8px 10px;font-size:12px;line-height:1.9"></div>
     <div class="row" style="margin-top:8px">
@@ -1299,6 +1302,21 @@ function applySavedFilter(id) {
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   renderList(); renderBatchList();
   toast("已套用筛选「" + f.name + "」");
+}
+/* 一键还原初始筛选：搜索框清空 + 状态/分类/实库/主图状态/详情图状态 全部回到「全部」 */
+function resetAllFilters() {
+  var changed = 0;
+  function rst(id, def) {
+    var e = $(id); if (!e) return;
+    if (String(e.value == null ? "" : e.value) !== def) { e.value = def; changed++; }
+  }
+  rst("kw", ""); rst("stSel", "0"); rst("tagSel", "0"); rst("realSel", "0");
+  rst("upStatSel1", "0"); rst("dupStatSel1", "0");
+  try { localStorage.setItem(upFilter1Key(), "0"); localStorage.setItem(dupFilter1Key(), "0"); } catch (e) { }
+  LIST_LIMIT = 100; BATCH_ANCHOR = "";
+  try { renderList(); renderBatchList(); } catch (e2) { }
+  toast(changed ? "筛选已还原：回到全部商品" : "筛选本来就是全部，没有要还原的");
+  try { var ul = $("ul"); if (ul && ul.scrollIntoView) ul.scrollIntoView({ block: "start" }); } catch (e3) { }
 }
 function delSavedFilter(ev, id) {
   if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -3290,6 +3308,7 @@ function picTouchStart(e) {
 function picTouchMove(e) {
   if (e.touches.length !== 1) return;
   var t = e.touches[0];
+  var box = $(DRAG.kind === "main" ? "dMains" : "dDets");
   if (!DRAG.on) {
     if (!DRAG.pending) return;
     var dx = t.clientX - DRAG.sx, dy = t.clientY - DRAG.sy;
@@ -3304,7 +3323,6 @@ function picTouchMove(e) {
     else return;
   }
   e.preventDefault();
-  var box = $(DRAG.kind === "main" ? "dMains" : "dDets");
   var arr = DRAG.kind === "main" ? PICS.mains : PICS.details;
   var from = DRAG.lx, to = t.clientX, step = to >= from ? 12 : -12, target = -1;
   for (var x = from; ; x += step) {
@@ -3443,7 +3461,12 @@ async function delMain(i) {
     var arr = await api("delMain", [CUR.id, CFG.poi, i]);
     PICS.mains = arr || PICS.mains; renderPics(); toast("已删除");
     await refreshPic(CUR.id);
-  } catch (e) { toast(String(e.message || e)); }
+  } catch (e) {
+    var dm1 = String(e && e.message || e);
+    try { $("dMsg").textContent = "删主图失败：" + dm1; } catch (e0) { }
+    try { localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: "delMain", i: i, msg: dm1 })); } catch (e1) { }
+    toast("删主图失败：" + dm1);
+  }
 }
 async function delDet(i) {
   if (!CUR) return;
@@ -3452,7 +3475,12 @@ async function delDet(i) {
     var arr = await api("delDetail", [CUR.id, CFG.poi, i]);
     PICS.details = arr || PICS.details; renderPics(); toast("已删除");
     await refreshPic(CUR.id, "detail");
-  } catch (e) { toast(String(e.message || e)); }
+  } catch (e) {
+    var dm2 = String(e && e.message || e);
+    try { $("dMsg").textContent = "删详情图失败：" + dm2; } catch (e0) { }
+    try { localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: "delDet", i: i, msg: dm2 })); } catch (e1) { }
+    toast("删详情图失败：" + dm2);
+  }
 }
 /* 一键清空：把这一个商品的主图 / 详情图整组删掉（只动当前这个商品，不备份不还原） */
 async function clearAllMain() {
@@ -3466,7 +3494,12 @@ async function clearAllMain() {
     PICS.mains = arr || []; renderPics(); toast("主图已清空");
     await refreshPic(CUR.id);
     $("dMsg").textContent = "主图已清空";
-  } catch (e) { $("dMsg").textContent = "清空主图失败：" + String(e.message || e); toast(String(e.message || e)); }
+  } catch (e) {
+    var cm = String(e && e.message || e);
+    $("dMsg").textContent = "清空主图失败：" + cm;
+    try { localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: "clearMain", msg: cm })); } catch (e1) { }
+    toast("清空主图失败：" + cm);
+  }
 }
 async function clearAllDetail() {
   if (!CUR) return;
