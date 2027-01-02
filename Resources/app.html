@@ -203,7 +203,7 @@ body.split #phBulkT{font-size:14px}
     <div class="row" style="margin-top:8px">
       <select id="stSel" onchange="renderList()">
         <option value="0">全部状态</option>
-        <option value="1">售卖中</option>
+        <option value="1" selected>售卖中</option>
         <option value="2">已下架</option>
         <option value="3">已售罄</option>
       </select>
@@ -1247,8 +1247,11 @@ function quickTodo(kind) {
 function renderTodoBox() {
   var box = $("todoBox"); if (!box) return;
   if (!PROD.length) { box.innerHTML = '<span class="mt">待办总览：商品库还没加载</span>'; return; }
+  /* 待办数量跟着当前 搜索/状态(默认售卖中)/分类/实库 走，点数字筛出来后个数对得上 */
+  var base = PROD.filter(function (p) { return matchFilter(p, "kw", "stSel", "tagSel", "realSel"); });
+  if (!base.length) { box.innerHTML = '<div style="font-weight:700;color:#1b4f8a;margin-bottom:2px">待办总览</div><span class="mt">当前筛选下没有商品（把「状态」改成全部状态、或清掉搜索/分类试试）</span>'; return; }
   var c = { mainnone: 0, detnone: 0, bothnone: 0, mainonly: 0, detailonly: 0, bothup: 0, mainup: 0, detup: 0, mskip: 0, dskip: 0 };
-  PROD.forEach(function (p) {
+  base.forEach(function (p) {
     var ms = upStatusOf(String(p.id)), ds = dupStatusOf(String(p.id));
     if (ms === "uploaded") c.mainup++; else if (ms === "skip") c.mskip++; else c.mainnone++;
     if (ds === "uploaded") c.detup++; else if (ds === "skip") c.dskip++; else c.detnone++;
@@ -1269,7 +1272,7 @@ function renderTodoBox() {
     chip("mainonly", "只传了主图", c.mainonly, "#0e8a4f") +
     chip("detailonly", "只传了详情图", c.detailonly, "#2b6cb0") +
     chip("bothup", "两边都传完", c.bothup, "#666") +
-    chip("all", "全部", PROD.length, "#888") +
+    chip("all", "全部", base.length, "#888") +
     '</div><div class="mt" style="margin:2px 0 0">跳过：主图 ' + c.mskip + ' 个 · 详情图 ' + c.dskip + ' 个（「跳过」不算未传）</div>';
   box.innerHTML = h;
 }
@@ -1283,7 +1286,7 @@ function addSavedFilter() {
   name = String(name).trim().slice(0, 12); if (!name) return;
   var cur = {
     id: "f" + Date.now().toString(36), name: name,
-    kw: ($("kw") || {}).value || "", st: ($("stSel") || {}).value || "0",
+    kw: ($("kw") || {}).value || "", st: ($("stSel") || {}).value || "1",
     tag: ($("tagSel") || {}).value || "0", real: ($("realSel") || {}).value || "0",
     up: ($("upStatSel1") || {}).value || "0", dup: ($("dupStatSel1") || {}).value || "0"
   };
@@ -1295,7 +1298,7 @@ function applySavedFilter(id) {
   var f = null; savedFiltersLoad().forEach(function (x) { if (x.id === id || x.name === id) f = x; });
   if (!f) return;
   if ($("kw")) $("kw").value = f.kw || "";
-  if ($("stSel")) $("stSel").value = f.st || "0";
+  if ($("stSel")) $("stSel").value = f.st || "1";
   if ($("tagSel")) $("tagSel").value = f.tag || "0";
   if ($("realSel")) $("realSel").value = f.real || "0";
   if ($("upStatSel1")) $("upStatSel1").value = f.up || "0";
@@ -1312,12 +1315,12 @@ function resetAllFilters() {
     var e = $(id); if (!e) return;
     if (String(e.value == null ? "" : e.value) !== def) { e.value = def; changed++; }
   }
-  rst("kw", ""); rst("stSel", "0"); rst("tagSel", "0"); rst("realSel", "0");
+  rst("kw", ""); rst("stSel", "1"); rst("tagSel", "0"); rst("realSel", "0");
   rst("upStatSel1", "0"); rst("dupStatSel1", "0");
   try { localStorage.setItem(upFilter1Key(), "0"); localStorage.setItem(dupFilter1Key(), "0"); } catch (e) { }
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   try { renderList(); renderBatchList(); } catch (e2) { }
-  toast(changed ? "筛选已还原：回到全部商品" : "筛选本来就是全部，没有要还原的");
+  toast(changed ? "筛选已还原为默认：售卖中 · 全部分类" : "筛选本来就是默认状态（售卖中），没有要还原的");
   try { var ul = $("ul"); if (ul && ul.scrollIntoView) ul.scrollIntoView({ block: "start" }); } catch (e3) { }
 }
 function delSavedFilter(ev, id) {
@@ -1980,6 +1983,35 @@ function hit(p, kw) {
   }
   return false;
 }
+/* 店内分类匹配：选一级分类 = 一级自己 + 它下面所有二级（以及更深层级）分类里的商品；选二级 = 只认那一个二级 */
+function tagMatch(p, tgVal) {
+  var tv = String(tgVal).indexOf("s:") === 0 ? String(tgVal).slice(2) : String(tgVal);
+  var pt = String(p && p.tagId != null ? p.tagId : "");
+  if (pt === tv) return true;
+  var list = (typeof TAGS !== "undefined" && TAGS) ? TAGS : [];
+  function idOf(x) { return String(x && x.tagId != null ? x.tagId : (x && x.id != null ? x.id : "")); }
+  function findTag(arr, id) {
+    for (var i = 0; i < arr.length; i++) {
+      var t = arr[i]; if (!t) continue;
+      if (idOf(t) === id) return t;
+      var hs = findTag(t.subTags || [], id);
+      if (hs) return hs;
+    }
+    return null;
+  }
+  function hitChild(t) {
+    var subs = (t && t.subTags) || [];
+    for (var i = 0; i < subs.length; i++) {
+      var s = subs[i]; if (!s) continue;
+      var sid = idOf(s);
+      if (sid && pt === sid) return true;
+      if (hitChild(s)) return true;
+    }
+    return false;
+  }
+  var node = findTag(list, tv);
+  return !!(node && hitChild(node));
+}
 function matchFilter(p, kwId, stId, tagId, realId) {
   var ke = $(kwId), se = $(stId), te = $(tagId);
   var kw = ke ? (ke.value || "").trim() : "";
@@ -1989,8 +2021,7 @@ function matchFilter(p, kwId, stId, tagId, realId) {
     if (String(tg).indexOf("c:") === 0) {
       if (CATS.map[String(p.id)] !== String(tg).slice(2)) return false;
     } else {
-      var tv = String(tg).indexOf("s:") === 0 ? String(tg).slice(2) : String(tg);
-      if (String(p.tagId || "") !== String(tv)) return false;
+      if (!tagMatch(p, tg)) return false;
     }
   }
   if (st !== "0" && String(stateOf(p)) !== String(st)) return false;

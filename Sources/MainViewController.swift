@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.8 · 删主图/详情图被美团拒绝时不再像没反应：直接在图片下面弹红字 + 弹窗把原因说清楚（比如「这个 UPC 被标成待优化商品，要先去商家后台 商品体检/商品优化 更新通过」）"
+    static let VER = "iOS 2.3.9 · 店内分类筛选修好了：选一级分类（如 情趣制服）会把下面所有二级分类的商品一起筛出来，选二级只筛那一个二级；另外默认状态筛选改成「售卖中」，待办总览数字跟着当前筛选走"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
