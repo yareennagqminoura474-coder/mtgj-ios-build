@@ -199,16 +199,16 @@ body.split #phBulkT{font-size:14px}
     </div>
   </div>
   <div id="pList">
-    <input type="search" id="kw" placeholder="搜商品名 / SPU / UPC / 店内码" oninput="renderList()">
+    <input type="search" id="kw" placeholder="搜商品名 / SPU / UPC / 店内码" oninput="kwFilterChange()">
     <div class="row" style="margin-top:8px">
-      <select id="stSel" onchange="renderList()">
+      <select id="stSel" onchange="filterChange()">
         <option value="0">全部状态</option>
         <option value="1" selected>售卖中</option>
         <option value="2">已下架</option>
         <option value="3">已售罄</option>
       </select>
-      <select id="tagSel" onchange="renderList()"><option value="0">全部分类</option></select>
-      <select id="realSel" onchange="renderList()">
+      <select id="tagSel" onchange="filterChange()"><option value="0">全部分类</option></select>
+      <select id="realSel" onchange="filterChange()">
         <option value="0">全部实库</option>
         <option value="u">实库未填</option>
         <option value="low">实库≤5</option>
@@ -218,7 +218,7 @@ body.split #phBulkT{font-size:14px}
     <div class="row" style="margin-top:8px">
       <select id="upStatSel1" onchange="setUpFilter1()">
         <option value="0">全部主图状态</option>
-        <option value="none">主图未上传</option>
+        <option value="none" selected>主图未上传</option>
         <option value="uploaded">主图已上传</option>
         <option value="skip">主图跳过</option>
       </select>
@@ -233,7 +233,7 @@ body.split #phBulkT{font-size:14px}
       <button class="mini" onclick="addSavedFilter()">存当前筛选</button>
     </div>
     <div class="row" style="margin-top:6px">
-      <button class="mini" style="padding:8px 0;font-size:12px;color:#a3193c;border-color:#ffd0dd;background:#fff7fa;font-weight:700" onclick="resetAllFilters()">↺ 一键还原筛选（清空搜索/状态/分类等条件）</button>
+      <button class="mini" style="padding:8px 0;font-size:12px;color:#a3193c;border-color:#ffd0dd;background:#fff7fa;font-weight:700" onclick="resetAllFilters()">↺ 一键还原筛选（默认：售卖中 · 主图未上传）</button>
     </div>
     <div id="savedFilters" class="row" style="margin-top:6px"></div>
     <div id="todoBox" style="margin-top:8px;border:1px solid #eef0f4;border-radius:12px;padding:8px 10px;font-size:12px;line-height:1.9"></div>
@@ -985,6 +985,80 @@ function upWhenKey() { return "mtgj_upwhen_" + (CFG.poi || "x"); }
 function upFilterKey() { return "mtgj_upfilter_" + (CFG.poi || "x"); }
 function upFilter1Key() { return "mtgj_upfilter1_" + (CFG.poi || "x"); }
 function dupFilter1Key() { return "mtgj_dupfilter1_" + (CFG.poi || "x"); }
+/* ---------- 商品页整套筛选记住：退出/后台自动刷新/重开后不用再重新选 ---------- */
+function filterStateKey() { return "mtgj_filterstate_" + (CFG.poi || "x"); }
+function filterStateNow() {
+  var t = $("tagSel"), tagLabel = "";
+  try {
+    if (t && t.selectedIndex >= 0) {
+      var o = t.options[t.selectedIndex];
+      tagLabel = o.getAttribute("data-tn") || o.text || "";
+    }
+  } catch (e0) { }
+  return {
+    kw: ($("kw") || {}).value || "",
+    st: ($("stSel") || {}).value || "1",
+    tag: t ? (t.value || "0") : "0",
+    tagLabel: tagLabel,
+    real: ($("realSel") || {}).value || "0",
+    up: ($("upStatSel1") || {}).value || "none",
+    dup: ($("dupStatSel1") || {}).value || "0"
+  };
+}
+function filterStateSave() {
+  try {
+    var f = filterStateNow();
+    localStorage.setItem(filterStateKey(), JSON.stringify(f));
+    localStorage.setItem(upFilter1Key(), f.up);
+    localStorage.setItem(dupFilter1Key(), f.dup);
+  } catch (e) { }
+}
+function filterStateRestore() {
+  var f = null;
+  try { f = JSON.parse(localStorage.getItem(filterStateKey()) || "null"); } catch (e) { f = null; }
+  if (!f || typeof f !== "object") {
+    f = {
+      kw: "", st: "1", tag: "0", tagLabel: "", real: "0",
+      up: (function () { try { return localStorage.getItem(upFilter1Key()) || "none"; } catch (e0) { return "none"; } })(),
+      dup: (function () { try { return localStorage.getItem(dupFilter1Key()) || "0"; } catch (e1) { return "0"; } })()
+    };
+  }
+  if (["0", "1", "2", "3"].indexOf(String(f.st)) < 0) f.st = "1";
+  if (["0", "u", "low", "zero"].indexOf(String(f.real)) < 0) f.real = "0";
+  if (["0", "none", "uploaded", "skip"].indexOf(String(f.up)) < 0) f.up = "none";
+  if (["0", "none", "uploaded", "skip"].indexOf(String(f.dup)) < 0) f.dup = "0";
+  if ($("kw")) $("kw").value = String(f.kw || "");
+  if ($("stSel")) $("stSel").value = String(f.st);
+  if ($("realSel")) $("realSel").value = String(f.real);
+  if ($("upStatSel1")) $("upStatSel1").value = String(f.up);
+  if ($("dupStatSel1")) $("dupStatSel1").value = String(f.dup);
+  try { localStorage.setItem(upFilter1Key(), String(f.up)); localStorage.setItem(dupFilter1Key(), String(f.dup)); } catch (e2) { }
+  /* 店内分类要等分类接口回来才能填下拉：先用一个临时选项把上次选中的分类值顶上，
+     接口回来后 fillTagSelect 会按当前 value 保留；如果这个分类已经不在了就自动回到全部分类 */
+  var tg = String(f.tag || "0"), ts = $("tagSel");
+  if (ts && tg !== "0") {
+    try {
+      var opt = document.createElement("option");
+      opt.value = tg;
+      opt.setAttribute("data-tn", String(f.tagLabel || "").replace(/（.*$/, ""));
+      opt.setAttribute("data-sub", "0");
+      opt.setAttribute("data-tmp", "1");
+      opt.textContent = f.tagLabel || tg;
+      ts.appendChild(opt);
+      ts.value = tg;
+    } catch (e3) { }
+  }
+}
+function kwFilterChange() {
+  LIST_LIMIT = 100; BATCH_ANCHOR = "";
+  filterStateSave();
+  renderList();
+}
+function filterChange() {
+  LIST_LIMIT = 100; BATCH_ANCHOR = "";
+  filterStateSave();
+  renderList(); renderBatchList();
+}
 function loadUpStat() {
   try { UPSTAT = JSON.parse(localStorage.getItem(upStatKey()) || "{}") || {}; }
   catch (e) { UPSTAT = {}; }
@@ -993,7 +1067,7 @@ function loadUpStat() {
   try {
     var v = localStorage.getItem(upFilterKey()) || "none";
     if ($("upStatSel2") && ["0", "none", "uploaded", "skip"].indexOf(v) >= 0) $("upStatSel2").value = v;
-    var v1 = localStorage.getItem(upFilter1Key()) || "0";
+    var v1 = localStorage.getItem(upFilter1Key()) || "none";
     if ($("upStatSel1") && ["0", "none", "uploaded", "skip"].indexOf(v1) >= 0) $("upStatSel1").value = v1;
     var v2 = localStorage.getItem(dupFilter1Key()) || "0";
     if ($("dupStatSel1") && ["0", "none", "uploaded", "skip"].indexOf(v2) >= 0) $("dupStatSel1").value = v2;
@@ -1249,14 +1323,16 @@ function setUpFilter() {
   renderBatchList();
 }
 function setUpFilter1() {
-  var v = $("upStatSel1") ? $("upStatSel1").value : "0";
+  var v = $("upStatSel1") ? $("upStatSel1").value : "none";
   try { localStorage.setItem(upFilter1Key(), v); } catch (e) { }
+  filterStateSave();
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   renderList(); renderBatchList();
 }
 function setDupFilter1() {
   var v = $("dupStatSel1") ? $("dupStatSel1").value : "0";
   try { localStorage.setItem(dupFilter1Key(), v); } catch (e) { }
+  filterStateSave();
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   renderList(); renderBatchList();
 }
@@ -1288,6 +1364,7 @@ function quickTodo(kind) {
   if ($("upStatSel1")) $("upStatSel1").value = m;
   if ($("dupStatSel1")) $("dupStatSel1").value = d;
   try { localStorage.setItem(upFilter1Key(), m); localStorage.setItem(dupFilter1Key(), d); } catch (e) { }
+  filterStateSave();
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   renderList(); renderBatchList();
   var ul = $("ul"); if (ul && ul.scrollIntoView) { try { ul.scrollIntoView({ block: "start" }); } catch (e) { } }
@@ -1336,7 +1413,7 @@ function addSavedFilter() {
     id: "f" + Date.now().toString(36), name: name,
     kw: ($("kw") || {}).value || "", st: ($("stSel") || {}).value || "1",
     tag: ($("tagSel") || {}).value || "0", real: ($("realSel") || {}).value || "0",
-    up: ($("upStatSel1") || {}).value || "0", dup: ($("dupStatSel1") || {}).value || "0"
+    up: ($("upStatSel1") || {}).value || "none", dup: ($("dupStatSel1") || {}).value || "0"
   };
   var a = savedFiltersLoad().filter(function (x) { return x.name !== name; });
   a.unshift(cur); savedFiltersSave(a); renderSavedFilters();
@@ -1349,9 +1426,10 @@ function applySavedFilter(id) {
   if ($("stSel")) $("stSel").value = f.st || "1";
   if ($("tagSel")) $("tagSel").value = f.tag || "0";
   if ($("realSel")) $("realSel").value = f.real || "0";
-  if ($("upStatSel1")) $("upStatSel1").value = f.up || "0";
+  if ($("upStatSel1")) $("upStatSel1").value = f.up || "none";
   if ($("dupStatSel1")) $("dupStatSel1").value = f.dup || "0";
-  try { localStorage.setItem(upFilter1Key(), f.up || "0"); localStorage.setItem(dupFilter1Key(), f.dup || "0"); } catch (e) { }
+  try { localStorage.setItem(upFilter1Key(), f.up || "none"); localStorage.setItem(dupFilter1Key(), f.dup || "0"); } catch (e) { }
+  filterStateSave();
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   renderList(); renderBatchList();
   toast("已套用筛选「" + f.name + "」");
@@ -1364,11 +1442,12 @@ function resetAllFilters() {
     if (String(e.value == null ? "" : e.value) !== def) { e.value = def; changed++; }
   }
   rst("kw", ""); rst("stSel", "1"); rst("tagSel", "0"); rst("realSel", "0");
-  rst("upStatSel1", "0"); rst("dupStatSel1", "0");
-  try { localStorage.setItem(upFilter1Key(), "0"); localStorage.setItem(dupFilter1Key(), "0"); } catch (e) { }
+  rst("upStatSel1", "none"); rst("dupStatSel1", "0");
+  try { localStorage.setItem(upFilter1Key(), "none"); localStorage.setItem(dupFilter1Key(), "0"); } catch (e) { }
+  filterStateSave();
   LIST_LIMIT = 100; BATCH_ANCHOR = "";
   try { renderList(); renderBatchList(); } catch (e2) { }
-  toast(changed ? "筛选已还原为默认：售卖中 · 全部分类" : "筛选本来就是默认状态（售卖中），没有要还原的");
+  toast(changed ? "筛选已还原为默认：售卖中 · 主图未上传 · 全部分类" : "筛选本来就是默认状态（售卖中 · 主图未上传），没有要还原的");
   try { var ul = $("ul"); if (ul && ul.scrollIntoView) ul.scrollIntoView({ block: "start" }); } catch (e3) { }
 }
 function delSavedFilter(ev, id) {
@@ -2469,6 +2548,7 @@ function refreshTagCounts() {
       if (!tc) { tc = tagStatCounts(); cc = catStatCounts(); }
       for (var i = 0; i < sel.options.length; i++) {
         var o = sel.options[i], v = String(o.value || "");
+        if (o.getAttribute && o.getAttribute("data-tmp") === "1") continue;
         if (v.indexOf("s:") === 0) {
           var tid = v.slice(2), tn = o.getAttribute("data-tn") || "";
           var sub = o.getAttribute("data-sub") === "1";
@@ -4111,10 +4191,10 @@ function startSolo(side) {
       /* 这一侧的筛选还停在别的状态（比如「已上传」）→ 点只传主图/详情图就是要补没传的，切回默认（未上传）再排一次 */
       var sel1 = $(det ? "dupStatSel1" : "upStatSel1");
       if (sel1 && sel1.value !== "0") {
-        try { sel1.value = "0"; } catch (e0) { }
+        try { sel1.value = "none"; } catch (e0) { }
         try { if (det) setDupFilter1(); else setUpFilter1(); } catch (e1) { }
         ids = soloAutoIds(side);
-        if (ids.length) toast("刚才的筛选里没有要传" + sNm + "的，已自动切回默认（未上传）：排了 " + ids.length + " 个");
+        if (ids.length) toast("刚才的筛选里没有要传" + sNm + "的，已自动切回「" + sNm + "未上传」：排了 " + ids.length + " 个");
       }
     }
     if (!ids.length) return toast(PROD.length ? ("当前筛选里没有要传" + sNm + "的商品：把筛选切到「未上传」或点待办总览的数字再点") : "商品库还没加载完：等 1～2 秒（或点「刷新商品」）再点");
@@ -8565,6 +8645,7 @@ window.__onLogin = function (ok, newPoi) {
 
 function bootAfterAuth() {
   loadCfg();
+  filterStateRestore();
   loadUpStat();
   try { setTimeout(function () { try { syncPull(false); } catch (e) { } }, 2500); setTimeout(function () { try { cqKick(300); } catch (e2) { } }, 5000); } catch (e) { }
   try { callNative("migrateDetail", "", ""); } catch (eM) { }   /* 旧版混在「无框原图」里的 XD 详情图备份自动挪到独立的「无框详情图」 */
