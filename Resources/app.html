@@ -836,10 +836,10 @@ body.split #phBulkT{font-size:14px}
     <div class="tt" id="phT">最近照片</div>
     <button class="mini" onclick="closePh()">关闭</button>
     <div class="tbtns">
+      <button class="mini" onclick="phGrabFresh()" style="font-weight:700;color:#a3193c">勾刚存的</button>
       <button class="mini" id="phRangeBtn" onclick="phRange()">范围选：开</button>
       <button class="mini" id="phDragBtn" onclick="phDrag()">框选：开</button>
       <button class="mini" onclick="phAll()">全选</button>
-      <button class="mini" onclick="phClear()">取消选图</button>
     </div>
   </div>
   <div class="phbox" id="phBoxEl"></div>
@@ -866,14 +866,14 @@ body.split #phBulkT{font-size:14px}
       <button class="mini" onclick="bulkIdent()" style="font-weight:700;color:#a3193c">识图这个 ↑</button>
       <button class="mini" onclick="bulkSearchName()" style="font-weight:700;color:#a3193c">搜名字</button>
       <button class="mini" id="phAutoBtn" onclick="toggleAutoFill()">流水线：开</button>
-      <button class="mini" onclick="phGrabFresh()">勾刚存的</button>
+      <button class="mini" onclick="bulkPrev()">回上一个</button>
     </div>
     <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
       <button class="mini" id="phSideBtn" onclick="bulkSkipSide()" style="color:#a3193c;font-weight:700">不传主图，选详情图</button>
       <button class="mini" id="phSkipBtn" onclick="bulkSkip()">跳过整个商品</button>
       <button class="mini" id="phBackSideBtn" onclick="bulkBackSide()" style="display:none">回选主图</button>
       <button class="mini" id="phMarkBulkBtn" onclick="bulkMarkCurUp()" style="color:#0e8a4f;font-weight:700">主图：标为已上传</button>
-      <button class="mini" onclick="bulkPrev()">回上一个</button>
+      <button class="mini" onclick="phClear()">取消选图</button>
     </div>
   </div>
   <div style="padding:10px 12px 130px">

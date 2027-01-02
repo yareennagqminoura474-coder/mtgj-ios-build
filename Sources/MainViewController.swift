@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.9 · 店内分类筛选修好了：选一级分类（如 情趣制服）会把下面所有二级分类的商品一起筛出来，选二级只筛那一个二级；另外默认状态筛选改成「售卖中」，待办总览数字跟着当前筛选走"
+    static let VER = "iOS 2.3.10 · 选图界面按钮调位置：「勾刚存的」挪到最上面（顶部按钮栏第一个，红字高亮）；「取消选图」挪到原来「回上一个」的位置；「回上一个」挪到第一行流水线后面"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
