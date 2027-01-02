@@ -746,6 +746,7 @@ body.split #phBulkT{font-size:14px}
 
     <div class="card">
       <h3>主图（第 1 张是封面 · 最多 8 张）<button class="mini" id="dMainUndo" style="float:right;margin-right:6px;color:#2b6cb0;border-color:#b9cdf3;display:none" onclick="undoUpload(CUR&&CUR.id,'main')">撤回上次上传</button><button class="mini" style="float:right;color:#c0392b;border-color:#f3c4be" onclick="clearAllMain()">清空全部</button></h3>
+      <div id="dMainErr" style="display:none;margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:#fff1f3;border:1px solid #ffb3c1;color:#a3193c;font-weight:700;line-height:1.75;white-space:pre-wrap"></div>
       <div class="pics" id="dMains"></div>
       <button class="btn" onclick="openPh('main')">从最近照片加主图（套框）</button>
       <button class="btn" onclick="openPh('mainraw')">从最近照片加主图（不套框）</button>
@@ -759,6 +760,7 @@ body.split #phBulkT{font-size:14px}
 
     <div class="card">
       <h3>详情图<button class="mini" id="dDetUndo" style="float:right;margin-right:6px;color:#2b6cb0;border-color:#b9cdf3;display:none" onclick="undoUpload(CUR&&CUR.id,'detail')">撤回上次上传</button><button class="mini" style="float:right;color:#c0392b;border-color:#f3c4be" onclick="clearAllDetail()">清空全部</button></h3>
+      <div id="dDetErr" style="display:none;margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:#fff1f3;border:1px solid #ffb3c1;color:#a3193c;font-weight:700;line-height:1.75;white-space:pre-wrap"></div>
       <div class="pics" id="dDets"></div>
       <button class="btn" onclick="openPh('detail')">从最近照片加详情图（可多选）</button>
       <button class="btn ghost" onclick="pickFor('detail')">系统选择器（备选）</button>
@@ -3124,6 +3126,7 @@ function closeSheet() { $("sheet").className = "sheet"; try { if ($("sheet").sty
 
 function coverTip() { toast("这张已经是封面 —— 想换封面，点别的照片下面的「设封面」"); }
 function renderPics() {
+  try { var _e1 = $("dMainErr"), _e2 = $("dDetErr"); if (_e1) { _e1.style.display = "none"; _e1.textContent = ""; } if (_e2) { _e2.style.display = "none"; _e2.textContent = ""; } } catch (eEE) { }
   var m = PICS.mains.map(function (u, i) {
     return '<div class="p' + (i === 0 ? " first" : "") + '" data-i="' + i + '"><img src="' + esc(u) + '" onclick="vOpen(\'main\',' + i + ')">' +
       '<div class="b">' + (i === 0 ? '<button onclick="coverTip()" style="border:0;background:#fff5f9;color:#c9396a">封面</button>' :
@@ -3454,6 +3457,30 @@ async function setCover(i) {
     await refreshPic(CUR.id);
   } catch (e) { toast(String(e.message || e)); }
 }
+/* 把美团的报错翻译成人话（尤其「待优化商品」这种：删/加/改都会被拒） */
+function picErrFriendly(msg) {
+  var m = String(msg == null ? "" : msg);
+  if (/待优化/.test(m)) {
+    return "美团不让改：这个 UPC 被美团标成「待优化商品」。\n要先去 美团商家后台（设置页 →「打开美团商家后台登录」）→ 商品管理 → 商品体检 / 商品优化，把这个商品的信息更新并提交通过，再回来删图/传图。\n在这个状态下：删主图、加主图、改资料都会被美团拒绝，不是软件的问题。";
+  }
+  if (/主图/.test(m) && /(不能为空|至少|不能少于|最少)/.test(m)) {
+    return "美团要求主图至少保留 1 张，不能删到 0 张。\n办法：先加新主图，再把不要的旧主图一张张删掉（全程保证至少 1 张）。";
+  }
+  return m;
+}
+/* 删图/清空失败：红字直接写在主图区（或详情图区）+ 弹窗，保证看得见 */
+function picErrShow(kind, rawMsg, act) {
+  var raw = String(rawMsg == null ? "" : rawMsg);
+  var friendly = picErrFriendly(raw);
+  try {
+    var b = $(kind === "main" ? "dMainErr" : "dDetErr");
+    if (b) { b.textContent = friendly; b.style.display = "block"; }
+    $("dMsg").textContent = (kind === "main" ? "主图操作失败：" : "详情图操作失败：") + friendly;
+    localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: act || kind, msg: raw }));
+  } catch (e0) { }
+  toast((kind === "main" ? "主图没改成" : "详情图没改成") + "，原因已写在上面红字里");
+  try { alert(friendly); } catch (e1) { }
+}
 async function delMain(i) {
   if (!CUR) return;
   if (!confirm("删掉这张主图？")) return;
@@ -3461,12 +3488,7 @@ async function delMain(i) {
     var arr = await api("delMain", [CUR.id, CFG.poi, i]);
     PICS.mains = arr || PICS.mains; renderPics(); toast("已删除");
     await refreshPic(CUR.id);
-  } catch (e) {
-    var dm1 = String(e && e.message || e);
-    try { $("dMsg").textContent = "删主图失败：" + dm1; } catch (e0) { }
-    try { localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: "delMain", i: i, msg: dm1 })); } catch (e1) { }
-    toast("删主图失败：" + dm1);
-  }
+  } catch (e) { picErrShow("main", e && e.message || e, "delMain#" + i); }
 }
 async function delDet(i) {
   if (!CUR) return;
@@ -3475,12 +3497,7 @@ async function delDet(i) {
     var arr = await api("delDetail", [CUR.id, CFG.poi, i]);
     PICS.details = arr || PICS.details; renderPics(); toast("已删除");
     await refreshPic(CUR.id, "detail");
-  } catch (e) {
-    var dm2 = String(e && e.message || e);
-    try { $("dMsg").textContent = "删详情图失败：" + dm2; } catch (e0) { }
-    try { localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: "delDet", i: i, msg: dm2 })); } catch (e1) { }
-    toast("删详情图失败：" + dm2);
-  }
+  } catch (e) { picErrShow("detail", e && e.message || e, "delDet#" + i); }
 }
 /* 一键清空：把这一个商品的主图 / 详情图整组删掉（只动当前这个商品，不备份不还原） */
 async function clearAllMain() {
@@ -3494,12 +3511,7 @@ async function clearAllMain() {
     PICS.mains = arr || []; renderPics(); toast("主图已清空");
     await refreshPic(CUR.id);
     $("dMsg").textContent = "主图已清空";
-  } catch (e) {
-    var cm = String(e && e.message || e);
-    $("dMsg").textContent = "清空主图失败：" + cm;
-    try { localStorage.setItem("mtgj_delerr", JSON.stringify({ t: Date.now(), act: "clearMain", msg: cm })); } catch (e1) { }
-    toast("清空主图失败：" + cm);
-  }
+  } catch (e) { picErrShow("main", e && e.message || e, "clearMain"); }
 }
 async function clearAllDetail() {
   if (!CUR) return;
@@ -3512,7 +3524,7 @@ async function clearAllDetail() {
     PICS.details = arr || []; renderPics(); toast("详情图已清空");
     await refreshPic(CUR.id, "detail");
     $("dMsg").textContent = "详情图已清空";
-  } catch (e) { $("dMsg").textContent = "清空详情图失败：" + String(e.message || e); toast(String(e.message || e)); }
+  } catch (e) { picErrShow("detail", e && e.message || e, "clearDetail"); }
 }
 
 /* ---------- 选图日志（设置页「一键自检」里能看到最近 8 条）+ iOS 原生读照片进度 ---------- */

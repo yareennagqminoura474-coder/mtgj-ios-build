@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.7 · 商品页筛选区加「↺ 一键还原筛选」按钮（搜索、状态、分类、实库、主图/详情图状态一键清空回全部）；修了详情页按住主图左右拖动排序时拖不动的问题；删图失败会把原因显示在详情页底部方便排查"
+    static let VER = "iOS 2.3.8 · 删主图/详情图被美团拒绝时不再像没反应：直接在图片下面弹红字 + 弹窗把原因说清楚（比如「这个 UPC 被标成待优化商品，要先去商家后台 商品体检/商品优化 更新通过」）"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"
