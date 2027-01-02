@@ -837,7 +837,7 @@ body.split #phBulkT{font-size:14px}
     <button class="mini" onclick="closePh()">关闭</button>
     <div class="tbtns">
       <button class="mini" onclick="phGrabFresh()" style="font-weight:700;color:#a3193c">勾刚存的</button>
-      <button class="mini" id="phRangeBtn" onclick="phRange()">范围选：开</button>
+      <button class="mini" id="phRangeBtn" onclick="phRange()">范围选：关</button>
       <button class="mini" id="phDragBtn" onclick="phDrag()">框选：开</button>
       <button class="mini" onclick="phAll()">全选</button>
     </div>
@@ -881,10 +881,11 @@ body.split #phBulkT{font-size:14px}
     <div class="mt" id="phDupTip" style="display:none;margin:0 0 8px;color:#c62828;font-weight:700"></div>
     <div style="margin:0 0 8px"><button class="mini" onclick="phReload()">刷新相册</button>
       <button class="mini" id="phMarkBtn" onclick="phMarkCurUp()" style="display:none;margin-left:6px;color:#0e8a4f;font-weight:700">主图：标为已上传</button>
+      <button class="mini" id="phSingleCancelBtn" onclick="phClear()" style="display:none;margin-left:6px;color:#a3193c;font-weight:700">取消选图</button>
       <button class="mini" id="phSplitBtn" onclick="toggleSplitJump()" style="margin-left:6px">分屏识图：开</button>
       <button class="mini" id="phMoreBtn" onclick="phMore()" style="margin-left:6px">加载更早 +100</button>
       <button class="mini" id="phDupBtn" onclick="phClearDups()" style="margin-left:6px;color:#c62828;font-weight:700">清掉重复</button>
-      <button class="mini" onclick="phClear()" style="margin-left:6px">清空已选</button></div>
+      <button class="mini" id="phClearSelBtn" onclick="phClear()" style="margin-left:6px">清空已选</button></div>
     <div class="pgrid" id="phGrid"></div>
   </div>
   <div class="bar">
@@ -4271,12 +4272,12 @@ var PH_OPENED = false; /* 相册是否已经打开过：第一次停最新，之
 var PH_NEED = 0;       /* 切到后台时把网格节点清掉省内存，回来要重建 */
 var PH_TOPSAVED = -1;  /* 上次浏览到哪（相册收起时 scrollTop 会归零，所以单独记一份） */
 var PH_SCROLLT = 0;   /* 上一次滚动的时刻：刚滑完点一下（把滚动停住）不算选图 */
-var PHRANGE = true, PHANCHOR = "", PHSEQ = 0;   // 范围选 + 选图顺序号
-var PHRANGE_SET = 0;   /* 用户手动点过范围选没：0=没点过（批量配图默认关，别处默认开）1=开 2=关 */
+var PHRANGE = false, PHANCHOR = "", PHSEQ = 0;   // 范围选 + 选图顺序号
+var PHRANGE_SET = 0;   /* 用户手动点过范围选没：0=没点过（所有选图入口都默认关）1=开 2=关 */
 function openPh(kind) {
   PHTARGET = kind || PICKFOR || "single";
-  /* 批量配图/流水线：范围选默认关（点一张就选一张，少误选）；其它场景默认开；用户手动点过就按他点的来 */
-  PHRANGE = PHRANGE_SET ? (PHRANGE_SET === 1) : (PHTARGET !== "bulk");
+  /* 范围选：所有场景（批量配图/流水线/单品加主图/详情图/套框选图）默认关，点一张就选一张；这次手动点开过才按开着的来 */
+  PHRANGE = (PHRANGE_SET === 1);
   PH_LIMIT = 100;   /* 每次打开先只读 100 张（100 张一档往上加，不一次读太多卡死）；要看更早的点「加载更早 +100」 */
   if (PHTARGET === "bulk") {
     BULKQ = (BULKQ || []).filter(spuOk);
@@ -4309,6 +4310,12 @@ function openPh(kind) {
     pmb.style.display = pmShow ? "" : "none";
     pmb.textContent = (PHTARGET === "detail" ? "详情图" : "主图") + "：标为已上传";
   }
+  /* 6.18：从详情页/单品进来选图（非批量）也要有「取消选图」按钮，跟批量配图里那个一样一键清掉当前已勾的图；
+     批量模式仍用批量面板里的「取消选图」，这里不重复显示；下面那排「清空已选」只在批量里保留 */
+  var scb = $("phSingleCancelBtn");
+  if (scb) scb.style.display = BULKMODE ? "none" : "";
+  var clb = $("phClearSelBtn");
+  if (clb) clb.style.display = BULKMODE ? "" : "none";
   if (BULKMODE) savePipeState();
   pinBulkTop();
   phSortLabel();
