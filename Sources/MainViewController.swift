@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 class MainViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
 
-    static let VER = "iOS 2.3.10 · 选图界面按钮调位置：「勾刚存的」挪到最上面（顶部按钮栏第一个，红字高亮）；「取消选图」挪到原来「回上一个」的位置；「回上一个」挪到第一行流水线后面"
+    static let VER = "iOS 2.3.11 · ① 筛选下拉数字改成按当前筛选后的商品算（主图/详情图状态、店内分类一级/二级、我的分类，都跟着搜索+状态+分类+实库实时重算，不再显示全店总数）；② 备份改成以美团后台最终图为准：分批传主图时后台保留的旧图也一起备份、详情图变少会清掉多余旧备份，商品库点开 UPC 发现和后台张数对不上会自动按后台最终图补齐"
     static let DEFAULT_POI = "34939036"
     static let API_PAGE = "https://yiyao.meituan.com/main/frame"
     static let LOGIN_PAGE = "https://waimaie.meituan.com/new_fe/login_gw#/login"

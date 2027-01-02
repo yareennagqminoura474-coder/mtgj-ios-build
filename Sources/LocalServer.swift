@@ -109,12 +109,35 @@ final class LocalServer {
             let parts = first.split(separator: " ")
             if parts.count >= 2 { path = String(parts[1]) }
         }
-        if let qi = path.firstIndex(of: "?") { path = String(path[..<qi]) }
+        var query = ""
+        if let qi = path.firstIndex(of: "?") {
+            query = String(path[path.index(after: qi)...])
+            path = String(path[..<qi])
+        }
         if path == "/" { path = "/app.html" }
         var body = Data("not found".utf8)
         var code = "404 Not Found"
         var ctype = "text/plain; charset=utf-8"
-        if path.hasPrefix("/pick/") {
+        if path == "/proxy" {
+            /* 2.3.11 备份按后台最终图补齐：同源代理下载美团后台图片（绕开 WKWebView 跨域） */
+            var target = ""
+            for kv in query.split(separator: "&") {
+                let p = kv.split(separator: "=", maxSplits: 1).map(String.init)
+                if p.count == 2 && p[0] == "url" { target = p[1].removingPercentEncoding ?? p[1] }
+            }
+            if let u = URL(string: target), let sc = u.scheme?.lowercased(), sc == "http" || sc == "https" {
+                var rq = URLRequest(url: u, timeoutInterval: 25)
+                rq.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", forHTTPHeaderField: "User-Agent")
+                let sem = DispatchSemaphore(value: 0)
+                var got: Data? = nil
+                URLSession.shared.dataTask(with: rq) { d, resp, _ in
+                    if let d = d, let h = resp as? HTTPURLResponse, h.statusCode >= 200, h.statusCode < 300, d.count > 100, d.count < 6 * 1024 * 1024 { got = d }
+                    sem.signal()
+                }.resume()
+                _ = sem.wait(timeout: .now() + 30)
+                if let d = got { body = d; code = "200 OK"; ctype = "image/jpeg" }
+            }
+        } else if path.hasPrefix("/pick/") {
             /* 2.1.2 原生选图桥：App 把选好的照片/压缩包写到 tmp/iosPick（或 iosPickZip），页面用同源地址读回来 */
             let rawName = String(path.dropFirst(6))
             let name = rawName.removingPercentEncoding ?? rawName

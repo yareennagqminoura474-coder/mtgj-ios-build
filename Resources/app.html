@@ -1150,10 +1150,57 @@ function markSkip(spu) {
   if (UPSTAT[spu] !== "up") { UPSTAT[spu] = "skip"; saveUpStat(); }
   refreshUpStatUI();
 }
+/* 筛选后的计数：按当前所有筛选算，只跳过正在统计的那一项自己（这样下拉里每个选项都显示「选它之后会有几个」） */
+function sideOk(st, sel) {
+  if (sel === "0") return true;
+  if (sel === "uploaded") return st === "uploaded";
+  if (sel === "skip") return st === "skip";
+  if (sel === "none") return st !== "uploaded" && st !== "skip";
+  return true;
+}
+function matchFilterDim(p, skip) {
+  if (skip !== "kw") {
+    var ke = $("kw"); var kw = ke ? (ke.value || "").trim() : "";
+    if (!hit(p, kw)) return false;
+  }
+  if (skip !== "st") {
+    var se = $("stSel"); var st = se ? se.value : "0";
+    if (st !== "0" && String(stateOf(p)) !== String(st)) return false;
+  }
+  if (skip !== "tag") {
+    var te = $("tagSel"); var tg = te ? te.value : "0";
+    if (tg !== "0") {
+      if (String(tg).indexOf("c:") === 0) {
+        if (CATS.map[String(p.id)] !== String(tg).slice(2)) return false;
+      } else {
+        if (!tagMatch(p, tg)) return false;
+      }
+    }
+  }
+  if (skip !== "real") {
+    var re = $("realSel"); var rf = re ? re.value : "0";
+    if (rf && rf !== "0") {
+      var rn = realGet(p);
+      if (rf === "u") { if (rn != null) return false; }
+      else if (rf === "low") { if (rn == null || rn > 5) return false; }
+      else if (rf === "zero") { if (rn == null || rn !== 0) return false; }
+    }
+  }
+  if (skip !== "up") {
+    var ms = $("upStatSel1") ? $("upStatSel1").value : "0";
+    if (!sideOk(upStatusOf(String(p.id)), ms)) return false;
+  }
+  if (skip !== "dup") {
+    var ds = $("dupStatSel1") ? $("dupStatSel1").value : "0";
+    if (!sideOk(dupStatusOf(String(p.id)), ds)) return false;
+  }
+  return true;
+}
 function upStatCounts() {
   var c = { up: 0, skip: 0, none: 0 };
   try {
     PROD.forEach(function (p) {
+      if (!matchFilterDim(p, "up")) return;
       var st = upStatusOf(String(p.id));
       if (st === "uploaded") c.up++;
       else if (st === "skip") c.skip++;
@@ -1166,6 +1213,7 @@ function dupStatCounts() {
   var c = { up: 0, skip: 0, none: 0 };
   try {
     PROD.forEach(function (p) {
+      if (!matchFilterDim(p, "dup")) return;
       var st = dupStatusOf(String(p.id));
       if (st === "uploaded") c.up++;
       else if (st === "skip") c.skip++;
@@ -2368,24 +2416,92 @@ async function loadTags() {
     renderList(); renderBatchList();
   } catch (e) { }
 }
+/* 店内分类（含多级子类）当前筛选下的商品数：按 搜索+状态+实库+主图状态+详情图状态 算，不看分类自己的勾选 */
+function tagCountMap() {
+  var m = {};
+  function walk(arr, anc) {
+    (arr || []).forEach(function (t) {
+      if (!t) return;
+      var id = String(t.tagId != null ? t.tagId : (t.id != null ? t.id : ""));
+      if (!id) return;
+      var chain = [id].concat(anc);
+      m[id] = chain;
+      if (t.subTags && t.subTags.length) walk(t.subTags, chain);
+    });
+  }
+  walk((typeof TAGS !== "undefined" && TAGS) ? TAGS : [], []);
+  return m;
+}
+function tagStatCounts() {
+  var anc = tagCountMap(), cnt = {};
+  try {
+    var list = PROD || [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!matchFilterDim(p, "tag")) continue;
+      var pt = String(p.tagId != null ? p.tagId : "");
+      var chain = anc[pt];
+      if (!chain) continue;
+      for (var j = 0; j < chain.length; j++) cnt[chain[j]] = (cnt[chain[j]] || 0) + 1;
+    }
+  } catch (e) { }
+  return cnt;
+}
+function catStatCounts() {
+  var cnt = {};
+  try {
+    var list = PROD || [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!matchFilterDim(p, "tag")) continue;
+      var cid = CATS.map[String(p.id)];
+      if (cid) cnt[cid] = (cnt[cid] || 0) + 1;
+    }
+  } catch (e) { }
+  return cnt;
+}
+function refreshTagCounts() {
+  try {
+    var sels = [$("tagSel"), $("tagSel2")];
+    var tc = null, cc = null;
+    sels.forEach(function (sel) {
+      if (!sel) return;
+      if (!tc) { tc = tagStatCounts(); cc = catStatCounts(); }
+      for (var i = 0; i < sel.options.length; i++) {
+        var o = sel.options[i], v = String(o.value || "");
+        if (v.indexOf("s:") === 0) {
+          var tid = v.slice(2), tn = o.getAttribute("data-tn") || "";
+          var sub = o.getAttribute("data-sub") === "1";
+          o.text = (sub ? "\u00a0\u00a0└ " : "") + tn + "（" + (tc[tid] || 0) + "）";
+        } else if (v.indexOf("c:") === 0) {
+          var cid = v.slice(2), cn = o.getAttribute("data-tn") || "";
+          o.text = cn + "（" + (cc[cid] || 0) + "）";
+        }
+      }
+    });
+  } catch (e) { }
+}
 function fillTagSelect(sel) {
   if (!sel) return;
   loadCats();
   var cur = sel.value || "0";
+  var tc = {}, cc = {};
+  try { tc = tagStatCounts(); cc = catStatCounts(); } catch (e) { }
   var h = '<option value="0">全部分类</option>';
   TAGS.forEach(function (t) {
-    h += '<option value="s:' + esc(t.tagId || t.id) + '">' + esc((t.tagName || t.name || "") +
-      (t.productCount != null ? "（" + t.productCount + "）" : "")) + '</option>';
+    var tid = String(t.tagId != null ? t.tagId : (t.id != null ? t.id : ""));
+    var tn = t.tagName || t.name || "";
+    h += '<option value="s:' + esc(tid) + '" data-tn="' + esc(tn) + '" data-sub="0">' + esc(tn) + '（' + (tc[tid] || 0) + '）</option>';
     (t.subTags || []).forEach(function (s) {
-      h += '<option value="s:' + esc(s.tagId || s.id) + '">&nbsp;&nbsp;└ ' + esc(s.tagName || s.name || "") + '</option>';
+      var sid = String(s.tagId != null ? s.tagId : (s.id != null ? s.id : ""));
+      var sn = s.tagName || s.name || "";
+      h += '<option value="s:' + esc(sid) + '" data-tn="' + esc(sn) + '" data-sub="1">\u00a0\u00a0└ ' + esc(sn) + '（' + (tc[sid] || 0) + '）</option>';
     });
   });
   if (CATS.cats.length) {
     h += '<optgroup label="我的分类">';
     CATS.cats.forEach(function (c) {
-      var n = 0;
-      for (var i = 0; i < PROD.length; i++) if (CATS.map[String(PROD[i].id)] === c.id) n++;
-      h += '<option value="c:' + esc(c.id) + '">' + esc(c.n) + (n ? "（" + n + "）" : "") + '</option>';
+      h += '<option value="c:' + esc(c.id) + '" data-tn="' + esc(c.n) + '" data-sub="2">' + esc(c.n) + '（' + (cc[c.id] || 0) + '）</option>';
     });
     h += '</optgroup>';
   }
@@ -2666,6 +2782,8 @@ function cardHtml(p, mode) {
 
 function renderList() {
   loadCats();
+  /* 筛选一变，下拉里的「未上传/已上传/跳过」和「分类」数字都按当前筛选重算 */
+  try { refreshUpStatUI(); refreshTagCounts(); } catch (e) { }
   var arr = PROD.filter(function (p) { return matchFilter(p, "kw", "stSel", "tagSel", "realSel"); });
   arr = arr.filter(passSideFilter);
   var shown = arr.slice(0, LIST_LIMIT);
@@ -5469,7 +5587,7 @@ async function bulkUploadOne(spu, use, framed, nm) {
   setPicOv(spu, arr || okUrls);                 /* 记住这次真实主图，重建商品库时不会被旧封面盖回去 */
   if (phOpen()) window.__listDirty = 1; else { IMG_V++; renderList(); renderBatchList(); }     /* 卡片立刻换成新封面（相册开着就先不重画，关相册时统一刷） */
   markUp(spu);                                  /* 本店永久记「已上传」 */
-  var arc = archiveMains(spu, arr, urls, b64s, use.map(function (o) { return o.id; }), use.map(function (o) { return o.path || ""; }));
+  var arc = await syncArchiveFinal(spu, "main", (arr && arr.length) ? arr : okUrls, urls, b64s, oldM, use.map(function (o) { return o.id; }), use.map(function (o) { return o.path || ""; }));
   if (BULKMODE && String(BULKQ[BULKQI]) === String(spu)) refreshBulkHead();
   var finalN = arr ? arr.length : okUrls.length;
   upBar(true, "已上传 " + nm + " " + okUrls.length + " 张，最终主图 " + finalN + " 张" + (arc.n ? "，原图存 " + arc.n + " 张" : ""), 0, 100);
@@ -5581,7 +5699,7 @@ async function bulkUploadDetailOne(spu, use, framed, nm) {
   /* 详情图也备份：按这张图在详情图列表里的位置存 XD<位次>-<UPC>.jpg（无框详情图/UPC 文件夹，跟主图分开） */
   var srcIds = rows.map(function (r2) { return use[r2.idx - 1].id; });
   var srcPths = rows.map(function (r2) { return use[r2.idx - 1].path || ""; });
-  var arc = archiveDetails(spu, finalArr, okUrls, b64s, srcIds, srcPths);
+  var arc = await syncArchiveFinal(spu, "detail", finalArr, urls, b64s, oldArr, srcIds, srcPths);
   if (BULKMODE && String(BULKQ[BULKQI]) === String(spu)) refreshBulkHead();
   var dupTxt = dups.length ? ("，自动跳过 " + dups.length + " 张重复图（第 " + dups.slice(0, 4).map(function (d) { return d.idx + " 跟 " + d.at; }).join("、") + (dups.length > 4 ? "…" : "") + " 重复）") : "";
   var badTxt = bad.length ? ("，跳过读不出来的 " + bad.length + " 张（第 " + bad.slice(0, 4).map(function (x) { return x.idx; }).join("、") + (bad.length > 4 ? "…" : "") + " 张）") : "";
@@ -6495,7 +6613,7 @@ async function uploadDetailEntries(list, kind) {
     if (CUR && String(CUR.id) === SPU) { try { refreshDetailStats(); } catch (eS) { } }
     if (CUR && String(CUR.id) === SPU) renderPics();
     await refreshPic(SPU, "detail");
-    var arc2 = archiveDetails(SPU, finalArr, ok, b64s, rows.map(function (r) { return list[r.idx - 1].id; }), rows.map(function (r) { return list[r.idx - 1].path || ""; }));
+    var arc2 = await syncArchiveFinal(SPU, "detail", finalArr, urls, b64s, oldArr, rows.map(function (r) { return list[r.idx - 1].id; }), rows.map(function (r) { return list[r.idx - 1].path || ""; }));
     var extra = (dups.length ? "（自动跳过 " + dups.length + " 张重复图）" : "") + (bad.length ? "（跳过读不出来的 " + bad.length + " 张）" : "");
     $("dMsg").textContent = "详情图已整组替换成 " + ok.length + " 张（旧的 " + oldArr.length + " 张已删）" + extra +
       (arc2.n ? ("；详情图已备份 " + arc2.n + " 张 → 无框详情图/" + arc2.code + "/") : "");
@@ -6583,7 +6701,7 @@ async function uploadEntries(kind, list, framed) {
     var arr = await api("addMain", [SPU, CFG.poi, ok]);
     if (arr) upjPush({ t: Date.now(), spu: SPU, side: "main", name: (nameOf(prodById(SPU) || { id: SPU }) || ""), code: archCode(SPU), before: oldM, after: (arr || []).slice(), m: ok.length });
     if (CUR && String(CUR.id) === SPU) PICS.mains = arr || PICS.mains;
-    arc = archiveMains(SPU, arr, urls, b64s, list.map(function (o) { return o.id; }), list.map(function (o) { return o.path || ""; }));
+    arc = await syncArchiveFinal(SPU, "main", (arr && arr.length) ? arr : ok, urls, b64s, oldM, list.map(function (o) { return o.id; }), list.map(function (o) { return o.path || ""; }));
     markUp(SPU);   /* 单品详情页单独传的也算已上传 */
     if (CUR && String(CUR.id) === SPU) renderPics();
     await refreshPic(SPU, "main");
@@ -7102,6 +7220,111 @@ function archiveDetails(spu, finalArr, urls, b64s, srcIds, srcPaths) {
   }
   return { n: n, code: code, ids: ids };
 }
+
+/* ---------- 6.17 备份＝美团后台最终图：分批传/保留旧主图/详情图变少，都以后台最后那份为准 ---------- */
+function archSideMax(side) { return side === "detail" ? 19 : 7; }
+function archFileName(side, pos, code) { return (side === "detail" ? "XD" : "ZS") + pos + "-" + code; }
+function fileB64P(fileUrl) {
+  return new Promise(function (res) {
+    try { fileB64(String(fileUrl || ""), function (b) { res(b || ""); }); } catch (e) { res(""); }
+  });
+}
+/* 美团后台的图地址 → base64：安卓走原生 httpB64，iOS 走本地同源 /proxy（避开跨域） */
+function urlB64P(url) {
+  return new Promise(function (res) {
+    var u = String(url || "").trim();
+    if (!u) { res(""); return; }
+    try {
+      if (N && typeof N.httpB64 === "function") {
+        var b = N.httpB64(u, "");
+        res(b || ""); return;
+      }
+    } catch (e) { }
+    try {
+      fetch("/proxy?url=" + encodeURIComponent(u)).then(function (r) { return r.blob(); }).then(function (bl) {
+        var fr = new FileReader();
+        fr.onload = function () { var s = String(fr.result || ""); res(s.indexOf(",") >= 0 ? s.split(",")[1] : ""); };
+        fr.onerror = function () { res(""); };
+        fr.readAsDataURL(bl);
+      }).catch(function () { res(""); });
+    } catch (e2) { res(""); }
+  });
+}
+/* 读这一侧现有的本机备份（按位次）；旧主图被美团保留下来时，从这里拿到它的图挪到新位次 */
+async function readBackupB64Map(code, side) {
+  var out = {};
+  try {
+    var r = callNative(side === "detail" ? "libDetailPhotos" : "libPhotos", String(code || ""), "");
+    var o = JSON.parse(r || "{}") || {};
+    var its = o.items || [];
+    for (var i = 0; i < its.length; i++) {
+      var it = its[i] || {}, pos = it.pos | 0;
+      if (pos < 0 || pos > archSideMax(side)) continue;
+      var b = await fileB64P(it.file || "");
+      if (b && b.length > 100) out[pos] = b;
+    }
+  } catch (e) { }
+  return out;
+}
+/* 传完写后台后调用：以后台返回的最终图列表为准，把每一张都备份到对应位次。
+   新传的图用现成 b64；被保留的旧图先找同 UPC 旧备份（按旧位次），找不到再下载后台图。
+   全部拿到时整组重建（顺手删掉超出的旧位次），本机备份和云端商品库都对齐后台最终图 */
+async function syncArchiveFinal(spu, side, finalArr, newUrls, newB64s, oldUrls, srcIds, srcPaths) {
+  var code = archCode(spu), max = archSideMax(side);
+  var list = (finalArr || []).filter(function (x) { return !!x; }).slice(0, max + 1);
+  if (!rawArchOn() || !list.length) return { n: 0, code: code, ids: [], miss: 0, final: list.length };
+  var newMap = {}, oldPos = {};
+  for (var i = 0; i < (newUrls || []).length; i++) {
+    if (newUrls[i] && newB64s[i]) newMap[String(newUrls[i])] = String(newB64s[i]);
+  }
+  for (var k = 0; k < (oldUrls || []).length; k++) {
+    if (oldUrls[k]) oldPos[String(oldUrls[k])] = k;
+  }
+  var items = list.map(function (u0, pos) {
+    var u = String(u0 || "");
+    return { url: u, b64: newMap[u] || "" };
+  });
+  var needOld = false;
+  for (var q = 0; q < items.length; q++) { if (!items[q].b64 && items[q].url && oldPos[items[q].url] !== undefined) { needOld = true; break; } }
+  if (needOld) {
+    var oldBk = await readBackupB64Map(code, side);
+    for (var q2 = 0; q2 < items.length; q2++) {
+      if (items[q2].b64 || !items[q2].url) continue;
+      var op = oldPos[items[q2].url];
+      if (op !== undefined && oldBk[op]) items[q2].b64 = oldBk[op];
+    }
+  }
+  for (var d = 0; d < items.length; d++) {
+    if (!items[d].b64 && items[d].url) {
+      try { items[d].b64 = (await urlB64P(items[d].url)) || ""; } catch (eD) { items[d].b64 = ""; }
+    }
+  }
+  var miss = 0;
+  for (var m = 0; m < items.length; m++) if (!items[m].b64) miss++;
+  var idMap = {};
+  for (var n = 0; n < (newUrls || []).length; n++) {
+    if (newUrls[n]) idMap[String(newUrls[n])] = { id: (srcIds ? srcIds[n] : ""), path: (srcPaths ? srcPaths[n] : "") };
+  }
+  var ids = [], saved = 0;
+  if (!miss) {
+    try { callNative("backupDel", code, side); } catch (eDel) { }
+  }
+  for (var pos = 0; pos < items.length; pos++) {
+    var b = items[pos].b64; if (!b) continue;
+    if (saveRawNative(code, archFileName(side, pos, code), b)) {
+      saved++;
+      var src = idMap[items[pos].url];
+      if (src && /^\d+$/.test(String(src.id || ""))) ids.push({ id: String(src.id), path: String(src.path || "") });
+    }
+  }
+  if (!miss) {
+    var ck = side === "detail" ? "d" : "m";
+    for (var p2 = list.length; p2 <= max; p2++) {
+      try { cloudCall("/api/lib/del", { code: code, kind: ck, pos: p2 }, function () { }); } catch (eC) { }
+    }
+  }
+  return { n: saved, code: code, ids: ids, miss: miss, final: list.length };
+}
 /* ---------- 本地上传备份管理（主图备份 / 详情图备份 分两块，各自统计、提醒缺备份、清理） ---------- */
 function loadBackupStats() {
   if (!requireFeat("backup")) return;
@@ -7209,13 +7432,13 @@ function libRowToggle(code, only) {
   if (bx.getAttribute("data-open") === "1" && bx.getAttribute("data-only") === String(only || "")) { bx.innerHTML = ""; bx.setAttribute("data-open", "0"); bx.setAttribute("data-only", ""); return; }
   bx.setAttribute("data-open", "1"); bx.setAttribute("data-only", String(only || ""));
   var cache = LIBROW[code];
-  if (cache && (cache.m || !wantM) && (cache.d || !wantD)) { libRowPaint(code, bx, only); return; }
+  if (cache && (cache.m || !wantM) && (cache.d || !wantD)) { libRowPaint(code, bx, only); try { setTimeout(function () { libAutoRepair(code, only); }, 30); } catch (eAR) { } return; }
   bx.innerHTML = '<div class="mt">正在从商品库读取 ' + esc(code) + ' 的图片…</div>';
   var need = [];
   if (wantM && !(cache && cache.m)) need.push("m");
   if (wantD && !(cache && cache.d)) need.push("d");
   (function step() {
-    if (!need.length) { libRowPaint(code, bx, only); return; }
+    if (!need.length) { libRowPaint(code, bx, only); try { setTimeout(function () { libAutoRepair(code, only); }, 30); } catch (eAR) { } return; }
     var k = need.shift();
     libFetchAll(code, k, function (items) {
       LIBROW[code] = LIBROW[code] || {};
@@ -7223,6 +7446,37 @@ function libRowToggle(code, only) {
       step();
     });
   })();
+}
+
+/* 6.17：商品库点开某个 UPC 时，如果云端图片张数和美团后台最终图对不上（以前只备份到最后一批），按后台最终图自动重修本机备份+商品库 */
+async function libAutoRepair(code, only) {
+  try {
+    if (!rawArchOn()) return;
+    var p = null;
+    for (var i = 0; i < PROD.length; i++) { if (String(upcOf(PROD[i]) || "").trim() === String(code)) { p = PROD[i]; break; } }
+    if (!p) return;
+    var c = LIBROW[code] || {};
+    var cm = (c.m || []).length, cd = (c.d || []).length;
+    var d = await api("detail", [p.id, CFG.poi]) || {};
+    var mains = String(d.picture || "").split(",").filter(function (x) { return !!x; });
+    var dets = String(d.picContent || "").split(",").filter(function (x) { return !!x; });
+    var needM = only !== "detail" && mains.length > 0 && cm !== mains.length;
+    var needD = only !== "main" && dets.length > 0 && cd !== dets.length;
+    if (!needM && !needD) return;
+    var msg = [];
+    if (needM) { var rm = await syncArchiveFinal(p.id, "main", mains, [], [], [], [], []); msg.push("主图 " + rm.n + "/" + mains.length + " 张"); }
+    if (needD) { var rd = await syncArchiveFinal(p.id, "detail", dets, [], [], [], [], []); msg.push("详情图 " + rd.n + "/" + dets.length + " 张"); }
+    toast("这个 UPC 的备份原先和后台不一致，正在按美团后台最终图重修：" + msg.join("、"));
+    var waitN = 0;
+    (function waitCq() {
+      var busy = false;
+      try { busy = (CQ && CQ.length > 0); } catch (e0) { busy = false; }
+      if (busy && waitN++ < 200) { setTimeout(waitCq, 2500); return; }
+      try { LIBROW = {}; } catch (e1) { }
+      try { libScan(false); } catch (e2) { }
+      toast("已按美团后台最终图补齐备份：" + msg.join("、") + "（本机备份已更新，商品库已刷新，重新点开就能看到）");
+    })();
+  } catch (e) { }
 }
 function libRowPaint(code, bx, only) {
   var c = LIBROW[code] || {}, m = c.m || [], d = c.d || [];
