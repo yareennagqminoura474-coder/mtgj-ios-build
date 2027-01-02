@@ -881,7 +881,6 @@ body.split #phBulkT{font-size:14px}
     <div class="mt" id="phDupTip" style="display:none;margin:0 0 8px;color:#c62828;font-weight:700"></div>
     <div style="margin:0 0 8px"><button class="mini" onclick="phReload()">刷新相册</button>
       <button class="mini" id="phMarkBtn" onclick="phMarkCurUp()" style="display:none;margin-left:6px;color:#0e8a4f;font-weight:700">主图：标为已上传</button>
-      <button class="mini" id="phSingleCancelBtn" onclick="phClear()" style="display:none;margin-left:6px;color:#a3193c;font-weight:700">取消选图</button>
       <button class="mini" id="phSplitBtn" onclick="toggleSplitJump()" style="margin-left:6px">分屏识图：开</button>
       <button class="mini" id="phMoreBtn" onclick="phMore()" style="margin-left:6px">加载更早 +100</button>
       <button class="mini" id="phDupBtn" onclick="phClearDups()" style="margin-left:6px;color:#c62828;font-weight:700">清掉重复</button>
@@ -891,6 +890,7 @@ body.split #phBulkT{font-size:14px}
   <div class="bar">
     <button class="mini" id="phUndoBtn" onclick="phUndo()" disabled>撤销</button>
     <button class="mini" id="phRedoBtn" onclick="phRedo()" disabled>重做</button>
+    <button class="mini" id="phSingleCancelBtn" onclick="phClear()" style="display:none;margin-left:6px;color:#a3193c;font-weight:700">取消选图</button>
     <button class="btn" onclick="phDone()" id="phOk" style="margin:0">加到已选（0 张）</button>
   </div>
 </div>
@@ -4310,8 +4310,8 @@ function openPh(kind) {
     pmb.style.display = pmShow ? "" : "none";
     pmb.textContent = (PHTARGET === "detail" ? "详情图" : "主图") + "：标为已上传";
   }
-  /* 6.18：从详情页/单品进来选图（非批量）也要有「取消选图」按钮，跟批量配图里那个一样一键清掉当前已勾的图；
-     批量模式仍用批量面板里的「取消选图」，这里不重复显示；下面那排「清空已选」只在批量里保留 */
+  /* 6.19：从详情页/单品进来选图（非批量）的「取消选图」放到底部固定操作栏（撤销/重做旁边），往下滑选照片也一直看得见，
+     一键清掉当前已勾的图；批量模式仍用批量面板里的「取消选图」，这里不重复显示；「清空已选」只在批量里保留 */
   var scb = $("phSingleCancelBtn");
   if (scb) scb.style.display = BULKMODE ? "none" : "";
   var clb = $("phClearSelBtn");
